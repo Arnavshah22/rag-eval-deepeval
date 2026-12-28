@@ -15,13 +15,12 @@ is purely the generator's fault --- the context was already correct.
 
 from dotenv import load_dotenv
 
-from deepeval import evaluate
 from deepeval.test_case import LLMTestCase
 from deepeval.metrics import FaithfulnessMetric, AnswerRelevancyMetric
 
 from src.generator import generate   # your generator: generate(query, context) -> answer
 from evals.judge import get_judge
-from evals.harness import load_goldens, summarize_by_metric, print_summary
+from evals.harness import evaluate, load_goldens, summarize_by_metric, print_summary
 
 load_dotenv()
 

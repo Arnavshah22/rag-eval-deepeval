@@ -246,3 +246,34 @@ def test_hash_ignores_windows_line_endings(tmp_path):
     unix = _files_hash(f"{tmp_path}/*.json")
     (tmp_path / "a.json").write_bytes(b"[1,\r\n2]\r\n")
     assert _files_hash(f"{tmp_path}/*.json") == unix
+
+
+def test_evaluate_never_reads_deepevals_disk_cache(monkeypatch):
+    """On Windows that read needs a lock that fails, and the run then crashes."""
+    from deepeval.metrics import BaseMetric
+    from deepeval.test_case import LLMTestCase
+    from deepeval.test_run.cache import global_test_run_cache_manager as cache
+
+    from evals.harness import evaluate
+
+    class AlwaysPass(BaseMetric):
+        threshold = 0.5
+
+        def measure(self, test_case, *args, **kwargs):
+            self.score, self.success, self.reason = 1.0, True, "ok"
+            return self.score
+
+        async def a_measure(self, test_case, *args, **kwargs):
+            return self.measure(test_case)
+
+        def is_successful(self):
+            return self.success
+
+        @property
+        def __name__(self):
+            return "Always Pass"
+
+    monkeypatch.setattr(cache, "cached_test_run", None)
+    result = evaluate([LLMTestCase(input="q", actual_output="a")], [AlwaysPass()])
+    assert result.test_results[0].success
+    assert cache.disable_write_cache and cache.cached_test_run is None

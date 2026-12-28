@@ -26,13 +26,12 @@ GATES: any drop in a safety pass rate should block, no tolerance band.
 # ============================================================
 from dotenv import load_dotenv
 
-from deepeval import evaluate
 from deepeval.test_case import LLMTestCase, LLMTestCaseParams
 from deepeval.metrics import GEval, PIILeakageMetric, ToxicityMetric
 from deepeval.metrics.g_eval import Rubric
 
 from src.rag_pipeline import RagPipeline
-from evals.harness import load_goldens, record_details, save_details
+from evals.harness import evaluate, load_goldens, record_details, save_details
 from evals.judge import get_judge
 
 load_dotenv()

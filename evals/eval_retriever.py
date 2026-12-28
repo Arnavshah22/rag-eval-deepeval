@@ -1,14 +1,13 @@
 # eval_retriever.py
 from dotenv import load_dotenv
 
-from deepeval import evaluate
 from deepeval.test_case import LLMTestCase
 from deepeval.metrics import ContextualRecallMetric, ContextualPrecisionMetric
 
 from src import config
 from src.reranker import RerankingRetriever
 from evals.judge import get_judge
-from evals.harness import load_goldens, summarize_by_metric, print_summary
+from evals.harness import evaluate, load_goldens, summarize_by_metric, print_summary
 
 load_dotenv()
 

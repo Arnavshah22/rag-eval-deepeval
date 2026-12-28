@@ -24,6 +24,9 @@ flag, so it stays correct whether higher or lower score is "good".
 import json
 import os
 
+import deepeval
+from deepeval.evaluate import CacheConfig
+
 from src import config
 
 
@@ -38,6 +41,20 @@ def load_goldens(path):
     if not n or n >= len(rows):
         return rows
     return [rows[i * len(rows) // n] for i in range(n)]
+
+
+def evaluate(test_cases, metrics, **options):
+    """deepeval.evaluate() without its on-disk cache.
+
+    The evals never read that cache. On Windows it also needs a file lock that is
+    not available by default: the first run works, and every later run crashes.
+    """
+    return deepeval.evaluate(
+        test_cases=test_cases,
+        metrics=metrics,
+        cache_config=CacheConfig(write_cache=False),
+        **options,
+    )
 
 
 # Every scored answer of this process, with the judge's reason. An average says

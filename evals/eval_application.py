@@ -1,14 +1,13 @@
 # eval_application.py
 from dotenv import load_dotenv
 
-from deepeval import evaluate
 from deepeval.test_case import LLMTestCase, LLMTestCaseParams
 from deepeval.metrics import GEval
 from deepeval.metrics.g_eval import Rubric
 
 from src.rag_pipeline import RagPipeline
 from evals.judge import get_judge
-from evals.harness import load_goldens, summarize_by_metric, print_summary
+from evals.harness import evaluate, load_goldens, summarize_by_metric, print_summary
 
 load_dotenv()
 
