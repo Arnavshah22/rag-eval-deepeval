@@ -27,6 +27,10 @@ GENERATOR_PROVIDER = _provider("GENERATOR_PROVIDER", "anthropic")      # anthrop
 _DEFAULT_GENERATOR = {"anthropic": "claude-haiku-5-5", "openai": "gpt-4o-mini"}
 GENERATOR_MODEL = os.getenv("GENERATOR_MODEL") or _DEFAULT_GENERATOR.get(GENERATOR_PROVIDER, "")
 
+# Claude only: how much the model thinks before it answers. Empty = the model's own
+# default (medium on Haiku 5.5). "low" should be faster and cheaper. Measure it.
+GENERATOR_EFFORT = (os.getenv("GENERATOR_EFFORT") or "").strip().lower()
+
 EMBEDDING_PROVIDER = _provider("EMBEDDING_PROVIDER", "local")          # local | openai
 _DEFAULT_EMBEDDING = {"local": "BAAI/bge-small-en-v1.5", "openai": "text-embedding-3-large"}
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL") or _DEFAULT_EMBEDDING.get(EMBEDDING_PROVIDER, "")
@@ -71,6 +75,7 @@ def snapshot() -> dict:
     return {
         "generator_provider": GENERATOR_PROVIDER,
         "generator_model": GENERATOR_MODEL,
+        "generator_effort": GENERATOR_EFFORT or "default",
         "embedding_provider": EMBEDDING_PROVIDER,
         "embedding_model": EMBEDDING_MODEL,
         "chunk_size": CHUNK_SIZE,

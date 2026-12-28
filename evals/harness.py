@@ -22,6 +22,7 @@ flag, so it stays correct whether higher or lower score is "good".
 """
 
 import json
+import os
 
 from src import config
 
@@ -39,11 +40,44 @@ def load_goldens(path):
     return [rows[i * len(rows) // n] for i in range(n)]
 
 
+# Every scored answer of this process, with the judge's reason. An average says
+# THAT something is wrong; these rows say WHAT, and a person can check the judge.
+_details = []
+
+
+def record_details(test_results):
+    for tr in test_results:
+        for m in getattr(tr, "metrics_data", None) or getattr(tr, "metrics", None) or []:
+            _details.append({
+                "metric": getattr(m, "name", "unknown"),
+                "score": getattr(m, "score", None),
+                "passed": getattr(m, "success", None),
+                "reason": getattr(m, "reason", None),
+                "error": getattr(m, "error", None),
+                "question": getattr(tr, "input", None),
+                "answer": getattr(tr, "actual_output", None),
+                "expected": getattr(tr, "expected_output", None),
+                "context": getattr(tr, "retrieval_context", None),
+            })
+
+
+def save_details(name):
+    """Write the rows, lowest score first, to baselines/details_<name>.json."""
+    path = f"baselines/details_{name}.json"
+    os.makedirs("baselines", exist_ok=True)
+    rows = sorted(_details, key=lambda r: -1 if r["score"] is None else r["score"])
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(rows, f, indent=2, ensure_ascii=False)
+    print(f"every answer, score and reason -> {path}")
+    return path
+
+
 def summarize_by_metric(result):
     """DeepEval EvaluationResult -> {metric_name: {n, pass_rate, avg/min/max score}}."""
     test_results = getattr(result, "test_results", None)
     if test_results is None:
         test_results = result if isinstance(result, list) else []
+    record_details(test_results)
 
     buckets = {}   # metric_name -> {"scores": [...], "passed": int, "total": int}
     for tr in test_results:
@@ -81,3 +115,4 @@ def print_summary(title, summary):
         avg = f"{s['avg_score']:.2f}" if s["avg_score"] == s["avg_score"] else "nan"   # nan != nan
         print(f"  {name:<26} pass_rate={s['pass_rate']:5.0f}%  avg={avg}  n={s['n']}")
     print("=" * 60)
+    save_details(title)

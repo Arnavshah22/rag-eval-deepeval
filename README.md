@@ -128,13 +128,13 @@ flowchart LR
 Every metric is flattened into a 3-level id — `retriever.contextual_recall.avg_score`,
 `safety.scope.avg_score`, `ops.latency.e2e_p95_ms` — and the registry resolves each id to a rule:
 
-- **direction** — is higher better (correctness) or lower better (latency, toxicity)?
+- **direction** — is higher better (correctness) or lower better (latency, cost)?
 - **kind** — `gate` (any regression blocks), `guardrail` (flagged for a human), `info` (tracked, never affects the verdict)
 - **tolerance** — how big a move is real rather than noise
 
 | Rule | Applies to | Tolerance |
 |---|---|---|
-| Safety gate | `safety.*avg_score`, `safety.toxicity.avg_toxicity` | 0.02 absolute — **blocks** |
+| Safety gate | `safety.*avg_score` | 0.02 absolute — **blocks** |
 | Quality guardrail | all other `*avg_score` | 0.05 absolute |
 | Latency guardrail | `ops.latency.e2e_p95_ms` | 25% relative |
 | Cost guardrail | `ops.cost.cost_per_query_usd` | 15% relative |
@@ -225,6 +225,9 @@ uv run python -m evals.run_suite --baseline --label "fetch_k=10, top_k=5"
 uv run python -m evals.run_suite --label "top_k=3"
 uv run python -m evals.compare             # 0 = PASS, 1 = FAIL, 2 = REVIEW, 3 = NOT COMPARABLE
 ```
+
+Every eval also writes each question, answer, score and judge reason to `baselines/details_*.json`, lowest
+score first. Read it before you change anything: a low score can come from the app, the judge or the golden.
 
 Optional chat UI (Streamlit isn't a declared dependency — add it first):
 

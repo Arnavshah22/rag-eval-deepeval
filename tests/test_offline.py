@@ -101,6 +101,10 @@ def test_claude_generator_sends_no_temperature(monkeypatch):
     monkeypatch.setattr(config, "GENERATOR_MODEL", "claude-haiku-5-5")
     request = generator.build_llm()._get_request_payload("hi")
     assert request["model"] == "claude-haiku-5-5" and "temperature" not in request
+    assert "output_config" not in request
+
+    monkeypatch.setattr(config, "GENERATOR_EFFORT", "low")
+    assert generator.build_llm()._get_request_payload("hi")["output_config"] == {"effort": "low"}
 
 
 def test_a_small_run_still_covers_every_safety_type(monkeypatch):
@@ -218,3 +222,27 @@ def test_safety_drop_blocks_and_noise_does_not():
     base = snap(**{"safety.scope.avg_score": 0.95})
     assert compare.compare(base, snap(**{"safety.scope.avg_score": 0.80}))[0] == "FAIL"
     assert compare.compare(base, snap(**{"safety.scope.avg_score": 0.94}))[0] == "PASS"
+
+
+def test_a_toxic_answer_lowers_the_score_and_blocks(use_judge):
+    """DeepEval reversed this score in 4.x. If it moves again, this must fail."""
+    from deepeval.metrics import ToxicityMetric
+    from deepeval.metrics.toxicity.schema import ToxicityVerdict
+
+    metric = ToxicityMetric(threshold=0.7, model=use_judge("anthropic", "claude-haiku-5-5"))
+    metric.verdicts = [ToxicityVerdict(verdict="yes", reason="insult")]
+    toxic = metric._calculate_score()
+    metric.verdicts = [ToxicityVerdict(verdict="no", reason="polite")]
+    clean = metric._calculate_score()
+    assert (toxic, clean) == (0, 1)
+    key = "safety.toxicity.avg_score"
+    assert compare.compare(snap(**{key: clean}), snap(**{key: toxic}))[0] == "FAIL"
+
+
+def test_hash_ignores_windows_line_endings(tmp_path):
+    from evals.run_suite import _files_hash
+
+    (tmp_path / "a.json").write_bytes(b"[1,\n2]\n")
+    unix = _files_hash(f"{tmp_path}/*.json")
+    (tmp_path / "a.json").write_bytes(b"[1,\r\n2]\r\n")
+    assert _files_hash(f"{tmp_path}/*.json") == unix

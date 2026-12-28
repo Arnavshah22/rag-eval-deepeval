@@ -29,7 +29,8 @@ def build_llm():
 
         # temperature is left unset: recent Claude models reject it. Answers can
         # therefore vary a little between runs. max_tokens also covers thinking.
-        return ChatAnthropic(model=config.GENERATOR_MODEL, max_tokens=4096)
+        effort = {"effort": config.GENERATOR_EFFORT} if config.GENERATOR_EFFORT else {}
+        return ChatAnthropic(model=config.GENERATOR_MODEL, max_tokens=4096, **effort)
     if config.GENERATOR_PROVIDER == "openai":
         from langchain_openai import ChatOpenAI
 

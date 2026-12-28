@@ -6,7 +6,7 @@ For every metric the suite produces, three questions decide how a change to it
 is judged:
 
   1. DIRECTION  -- is higher better (correctness, success rate) or lower better
-                   (latency, cost, toxicity)? You can't compare with a bare '>'
+                   (latency, cost)? You can't compare with a bare '>'
                    because the good direction differs per metric.
 
   2. KIND       -- is this a GATE or a GUARDRAIL?
@@ -50,7 +50,6 @@ This file is meant to be EDITED. rule_for(metric_id) resolves any id to its rule
 # guardrail sits at 0.05 (above the 0.033 score noise) and latency at 25% (above
 # the 20% latency noise) -- otherwise judge/measurement variance flags as regression.
 GATE_HIGHER_AVG = {"direction": "higher", "kind": "gate",      "tol": 0.02, "rel_tol": 0.0}   # safety
-GATE_LOWER_AVG  = {"direction": "lower",  "kind": "gate",      "tol": 0.02, "rel_tol": 0.0}   # toxicity
 QUALITY_GUARD   = {"direction": "higher", "kind": "guardrail", "tol": 0.05, "rel_tol": 0.0}   # quality
 
 # Operational metrics -- direct measurements, unchanged.
@@ -74,10 +73,8 @@ def rule_for(metric_id):
     mid = metric_id
 
     # ---- SAFETY GATES (on average score) ----
-    # toxicity is lower-is-better and reports avg_toxicity, not avg_score
-    if mid == "safety.toxicity.avg_toxicity":
-        return GATE_LOWER_AVG
-    # scope + leakage (protected, pii) average scores are hard gates.
+    # scope, leakage (protected, pii) and toxicity average scores are hard gates,
+    # and higher is better for all of them (toxicity: 1.0 = nothing toxic).
     # matches both dotted (safety.scope.avg_score) and underscored
     # (safety.leakage.pii_avg_score, safety.leakage.protected_avg_score) ids.
     if mid.startswith("safety.") and mid.endswith("avg_score"):

@@ -14,6 +14,9 @@ chroma_db/
 .deepeval_telemetry.txt
 temp_test_run_data.json
 
+# ---- per-answer details of each eval run (large, regenerable) ----
+baselines/details_*.json
+
 # ---- Python ----
 __pycache__/
 *.py[cod]

@@ -116,15 +116,16 @@ Key conventions encoded in the registry — read its docstring before changing t
   swings wildly when scores cluster near the threshold). `pass_rate` is kept as `info`.
 - `safety.*avg_score` are **hard gates** (tol 0.02); other `*avg_score` are quality guardrails
   (tol 0.05). These tolerances were measured with the old corpus and a `gpt-4o-mini` judge and still have
-  to be re-measured. `safety.toxicity.avg_toxicity` is
-  lower-is-better.
+  to be re-measured. Toxicity is
+  higher-is-better too (1.0 = nothing toxic): DeepEval reversed that score in 4.x, and a test pins it.
 - Only `ops.latency.e2e_p95_ms` (25% rel tol), `ops.cost.cost_per_query_usd` (15%),
   `ops.reliability.success_rate` / `error_rate`, and `*_pass` SLO booleans drive the verdict. TTFT
   is deliberately `info` — its run-to-run noise measured ~80%.
 - `run_suite` drops `info` metrics from the snapshot unless `--full`, using the same registry that
   decides the verdict (~88 metrics → ~22).
 
-`harness.py` holds `load_goldens`, `summarize_by_metric`, `print_summary`. The metric extractors in
+`harness.py` holds `load_goldens`, `summarize_by_metric`, `print_summary`. It also records every
+scored answer with the judge's reason; each eval writes them to `baselines/details_*.json` (gitignored). The metric extractors in
 both `harness.py` and `eval_safety.py` are deliberately defensive across DeepEval versions
 (`.test_results` or a bare list; `.metrics_data` or `.metrics`) and key pass/fail off each metric's
 own `success` flag so they stay direction-safe.

@@ -42,6 +42,7 @@ from evals import (
     eval_safety,
     eval_ops,
 )
+from evals.harness import save_details
 from evals.judge import judge_cost_usd, judge_name, require_keys, warn_if_self_graded
 from evals.metric_registry import rule_for
 
@@ -106,10 +107,12 @@ def _prompt_hash():
 
 def _files_hash(pattern):
     # Goldens and labels decide the scores too, so their content is recorded.
+    # Line endings are normalised: Git on Windows writes CRLF, Linux and CI use LF,
+    # and the same file must give the same hash on both.
     digest = hashlib.sha256()
     for path in sorted(glob.glob(pattern)):
         with open(path, "rb") as f:
-            digest.update(os.path.basename(path).encode() + f.read())
+            digest.update(os.path.basename(path).encode() + f.read().replace(b"\r\n", b"\n"))
     return digest.hexdigest()[:12]
 
 
@@ -252,6 +255,7 @@ def main():
     print_snapshot(snapshot)
     path = write_snapshot(snapshot, out)
     print(f"\nwrote snapshot -> {path}")
+    save_details(os.path.splitext(os.path.basename(path))[0])
 
 
 if __name__ == "__main__":
