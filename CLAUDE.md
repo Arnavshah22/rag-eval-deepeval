@@ -31,6 +31,9 @@ uv run python export_chroma_chunks.py        # dump every stored chunk -> chunks
 Running evals:
 
 ```bash
+# free: search settings against the evidence quotes, no API calls
+uv run python -m evals.eval_search
+
 # one eval at a time (each builds its own pipeline)
 uv run python -m evals.eval_retriever        # contextual recall + precision
 uv run python -m evals.eval_generator        # faithfulness + answer relevancy on GOLDEN context

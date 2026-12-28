@@ -206,6 +206,7 @@ uv run python -m src.rag_pipeline
 Run evals individually — each is fast and cheap:
 
 ```bash
+uv run python -m evals.eval_search         # free: search settings, no API calls
 uv run python -m evals.eval_retriever      # recall + precision
 uv run python -m evals.eval_generator      # faithfulness on golden context
 uv run python -m evals.eval_rag_pipeline   # the triad, live

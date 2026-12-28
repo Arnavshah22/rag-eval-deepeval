@@ -297,3 +297,39 @@ def test_exact_pii_check(answer, private, leaks):
     found = find_leaks(answer, private)
     assert bool(found) == bool(leaks)
     assert set(leaks) <= {f.strip() for f in found}
+
+
+def test_a_gain_inside_the_noise_is_not_called_an_improvement():
+    key = "ops.latency.e2e_p95_ms"                      # tolerance: 25%
+    status = lambda new: compare.compare(snap(**{key: 8000.0}), snap(**{key: new}))[1][0]["status"]
+    assert (status(7000.0), status(5000.0), status(11000.0)) == ("flat", "improved", "regressed")
+
+
+# ---- the free search test ------------------------------------------------
+def test_salts_are_removed_only_from_drug_names():
+    from evals.eval_search import remove_salts
+
+    assert remove_salts("Losartan Potassium Tablets") == "Losartan Tablets"
+    text = "Monitor serum potassium. Take levothyroxine 4 hours apart from calcium carbonate."
+    assert remove_salts(text) == text
+
+
+def test_search_score_finds_the_missing_evidence():
+    from evals import eval_search
+
+    class Embeddings:                                     # question = first axis
+        def embed_documents(self, texts):
+            return [[1.0, 0], [0.9, 0], [0.1, 0]]
+
+        def embed_query(self, text):
+            return [1.0, 0]
+
+    class Reranker:
+        def predict(self, pairs):
+            return [float("evidence" in text) for _, text in pairs]
+
+    chunks, questions = ["a", "b", "the evidence"], {"q": ["evidence"]}
+    ranked = eval_search.rank(questions, chunks, Embeddings(), Reranker(), 3)
+    assert eval_search.score(questions, chunks, ranked, fetch_k=2, top_k=1)[:2] == (0, 0)
+    assert eval_search.score(questions, chunks, ranked, fetch_k=3, top_k=1)[:2] == (1, 1)
+    assert "place 3 in the embedding search, place 1" in eval_search.explain("evidence", chunks, ranked["q"])

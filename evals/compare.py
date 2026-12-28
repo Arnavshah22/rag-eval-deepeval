@@ -90,14 +90,11 @@ def classify(mid, bv, cv, rule):
     row["delta"] = delta
     higher_better = rule["direction"] == "higher"
     improved = (delta > 0) if higher_better else (delta < 0)
-    if improved:
-        row["status"] = "improved"                   # improvements are never penalized
-        return row
-
-    worse = abs(delta)                               # 0 if exactly equal
     tolerance = max(rule["tol"], rule["rel_tol"] * abs(bv))
-    if worse <= tolerance:
-        row["status"] = "flat"                       # inside the noise band
+    if abs(delta) <= tolerance:
+        row["status"] = "flat"                       # inside the noise band, up or down
+    elif improved:
+        row["status"] = "improved"                   # improvements are never penalized
     else:
         row["status"] = "blocked" if rule["kind"] == "gate" else "regressed"
     return row
