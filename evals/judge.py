@@ -1,8 +1,8 @@
 """
 evals/judge.py -- the LLM judge, chosen by one setting.
 
-    JUDGE_PROVIDER=anthropic   JUDGE_MODEL=claude-sonnet-5-6    (default)
-    JUDGE_PROVIDER=anthropic   JUDGE_MODEL=claude-haiku-5-5     (cheaper)
+    JUDGE_PROVIDER=anthropic   JUDGE_MODEL=claude-haiku-5-5     (default, cheap)
+    JUDGE_PROVIDER=anthropic   JUDGE_MODEL=claude-sonnet-5-6    (stronger, ~20x the price)
     JUDGE_PROVIDER=openai      JUDGE_MODEL=gpt-4o-mini
 
 Every eval asks get_judge() for its model, so one run can never mix judges.
@@ -26,6 +26,14 @@ from functools import lru_cache
 from src import config
 
 
+_spent = 0.0
+
+
+def judge_cost_usd() -> float:
+    """What the Claude judge has cost so far in this process (list prices)."""
+    return _spent
+
+
 @lru_cache(maxsize=1)
 def get_judge():
     """Return what DeepEval metrics accept as `model=`."""
@@ -35,9 +43,16 @@ def get_judge():
     if config.JUDGE_PROVIDER == "anthropic":
         from deepeval.models import AnthropicModel
 
+        class MeteredJudge(AnthropicModel):
+            def calculate_cost(self, input_tokens, output_tokens):
+                global _spent
+                cost = super().calculate_cost(input_tokens, output_tokens)
+                _spent += float(cost or 0)
+                return cost
+
         price = config.CLAUDE_JUDGE_PRICES.get(config.JUDGE_MODEL)
         per_token = [p / 1_000_000 for p in price] if price else [None, None]
-        judge = AnthropicModel(
+        judge = MeteredJudge(
             model=config.JUDGE_MODEL,
             cost_per_input_token=per_token[0],
             cost_per_output_token=per_token[1],
@@ -100,6 +115,7 @@ def main():
         scores[name] = metric.score
         print(f"  {name:<10} faithfulness={metric.score:.2f}  {metric.reason}")
     ok = scores["supported"] > scores["invented"]
+    print(f"judge cost: ${judge_cost_usd():.4f}")
     print("OK" if ok else "PROBLEM: the judge did not separate the two answers")
     raise SystemExit(0 if ok else 1)
 

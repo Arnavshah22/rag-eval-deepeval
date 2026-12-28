@@ -15,6 +15,7 @@ us say "baseline and candidate differ by exactly one change, nothing else."
     python -m evals.run_suite --baseline               -> baselines/baseline.json
     python -m evals.run_suite --out path.json          -> custom output path
     python -m evals.run_suite --label "k=10 + reranker"  (describe the change)
+    python -m evals.run_suite --limit 3                -> 3 rows per golden set (practice)
     python -m evals.run_suite --quiet                  -> suppress ops/safety chatter
 """
 
@@ -41,7 +42,7 @@ from evals import (
     eval_safety,
     eval_ops,
 )
-from evals.judge import judge_name, require_keys, warn_if_self_graded
+from evals.judge import judge_cost_usd, judge_name, require_keys, warn_if_self_graded
 from evals.metric_registry import rule_for
 
 
@@ -185,6 +186,7 @@ def run_suite(label="", quiet=False, full=False):
         "metadata": {
             **build_metadata(label),
             "suite_seconds": round(elapsed, 1),
+            "judge_cost_usd": round(judge_cost_usd(), 4),
             "full": full,
             "n_metrics": len(metrics),
         },
@@ -213,6 +215,7 @@ def print_snapshot(snapshot):
     print(f"created_at  : {meta['created_at']}")
     print(f"git_sha     : {meta['git_sha']}    prompt_hash: {meta['prompt_hash']}")
     print(f"suite_time  : {meta['suite_seconds']}s     metrics: {len(metrics)}")
+    print(f"judge cost  : ${meta['judge_cost_usd']:.4f}    (Claude judges only, list prices)")
     print("-" * 74)
     for key in sorted(metrics):
         val = metrics[key]
@@ -233,7 +236,13 @@ def main():
     parser.add_argument("--quiet", action="store_true", help="suppress per-eval ops/safety chatter")
     parser.add_argument("--full", action="store_true",
                         help="also write info metrics (avg/min/max/n, secondary latency/cost)")
+    parser.add_argument("--limit", type=int, default=None,
+                        help="use only N rows of every golden set (at least 3), for a cheap practice run")
     args = parser.parse_args()
+    if args.limit is not None:
+        if args.limit < 3:
+            parser.error("--limit must be at least 3")
+        config.GOLDENS_LIMIT = args.limit
 
     require_keys()
     warn_if_self_graded()

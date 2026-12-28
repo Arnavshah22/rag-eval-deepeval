@@ -8,7 +8,7 @@ A RAG application (question answering over 10 FDA drug labels in `data/labels/`)
 DeepEval-based evaluation suite around it. The interesting part of the repo is the eval suite and its
 regression-testing machinery, not the RAG app itself.
 
-Requires only `ANTHROPIC_API_KEY` in a `.env` at the project root: Claude Haiku answers, Claude Sonnet
+Requires only `ANTHROPIC_API_KEY` in a `.env` at the project root: Claude Haiku answers and
 judges, and the embeddings run locally. `OPENAI_API_KEY` is needed only if a provider setting is `openai`. Python 3.11, managed with `uv`. Never print or commit keys.
 
 ## Commands
@@ -42,6 +42,7 @@ uv run python -m evals.eval_ops              # latency + cost + reliability
 # the full suite -> a snapshot JSON
 uv run python -m evals.run_suite --baseline --label "base k=5"   # -> baselines/baseline.json
 uv run python -m evals.run_suite --label "k=10 + reranker"       # -> baselines/candidate.json
+uv run python -m evals.run_suite --limit 3 --out baselines/practice.json   # cheap practice run
 uv run python -m evals.run_suite --full --quiet                  # keep info metrics; less chatter
 
 # the verdict (exit code: PASS=0, FAIL=1, REVIEW=2, NOT COMPARABLE=3)
@@ -105,7 +106,7 @@ Three layers, and it matters which is which:
    (higher/lower is better), `kind` (`gate` blocks, `guardrail` needs human review, `info` never
    affects the verdict), and a tolerance (absolute + relative) that defines the noise band.
    `compare.py` classifies every metric and returns PASS / REVIEW / FAIL. It refuses to compare snapshots
-   whose judge, goldens or DeepEval version differ (exit 3).
+   whose judge, goldens, `goldens_limit` or DeepEval version differ (exit 3).
 4. **`judge.py`** — `get_judge()` returns the judge for every metric. Never hardcode a judge model in an
    eval. Claude returns no token probabilities, so G-Eval falls back to plain whole-number scores.
 

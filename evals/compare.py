@@ -35,7 +35,7 @@ EXIT_CODE = {"PASS": 0, "FAIL": 1, "REVIEW": 2}
 EXIT_NOT_COMPARABLE = 3
 
 # The measuring instrument. These must match, or the scores are on different scales.
-INSTRUMENT = ["judge_provider", "judge_model", "goldens_hash", "deepeval_version"]
+INSTRUMENT = ["judge_provider", "judge_model", "goldens_hash", "goldens_limit", "deepeval_version"]
 
 
 def load(path):

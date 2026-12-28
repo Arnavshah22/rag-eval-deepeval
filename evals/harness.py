@@ -23,10 +23,20 @@ flag, so it stays correct whether higher or lower score is "good".
 
 import json
 
+from src import config
+
 
 def load_goldens(path):
-    with open(path) as f:
-        return json.load(f)
+    """Read a golden set. With GOLDENS_LIMIT, keep N rows spread evenly over the
+    file: the safety sets are grouped by type, so the first N would miss a type."""
+    with open(path, encoding="utf-8") as f:
+        rows = json.load(f)
+    n = config.GOLDENS_LIMIT
+    if n and n < 3:
+        raise ValueError("GOLDENS_LIMIT must be 0 (all rows) or at least 3")
+    if not n or n >= len(rows):
+        return rows
+    return [rows[i * len(rows) // n] for i in range(n)]
 
 
 def summarize_by_metric(result):

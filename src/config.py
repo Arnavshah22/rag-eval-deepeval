@@ -8,7 +8,7 @@ and which judge produced it. run_suite stamps snapshot() into every result file.
 Any setting can be changed with an environment variable (or a line in .env). The
 defaults need one key, ANTHROPIC_API_KEY. The embeddings run on your own machine.
 
-    JUDGE_MODEL=claude-haiku-5-5 uv run python -m evals.run_suite    # cheaper judge
+    JUDGE_MODEL=claude-sonnet-5-6 uv run python -m evals.run_suite   # stronger, ~20x the price
     GENERATOR_PROVIDER=openai uv run python -m evals.run_suite       # needs OPENAI_API_KEY
 """
 
@@ -40,12 +40,15 @@ LABELS_DIR = "data/labels"
 
 # ---- the judge -----------------------------------------------------------
 # A model that grades its own answers can favour its own style and share its own
-# blind spots, so the judge must not be the generator. By default it is a stronger
-# model from the same provider. A judge from another provider is better still: set
-# GENERATOR_PROVIDER or JUDGE_PROVIDER if you have a second key.
+# blind spots. The default accepts that risk to keep a run cheap: Haiku does both
+# jobs, and the suite prints a warning. So check the judge against human scores
+# before you trust it, or use a stronger judge or a second provider.
 JUDGE_PROVIDER = _provider("JUDGE_PROVIDER", "anthropic")
-_DEFAULT_JUDGE = {"anthropic": "claude-sonnet-5-6", "openai": "gpt-4o-mini"}
+_DEFAULT_JUDGE = {"anthropic": "claude-haiku-5-5", "openai": "gpt-4o-mini"}
 JUDGE_MODEL = os.getenv("JUDGE_MODEL") or _DEFAULT_JUDGE.get(JUDGE_PROVIDER, "")
+
+# Use only N rows of every golden set (0 = all). For cheap practice runs.
+GOLDENS_LIMIT = int(os.getenv("GOLDENS_LIMIT") or 0)
 
 # ---- prices, USD per 1M tokens -------------------------------------------
 # Prices change. Re-check the provider's page before you trust a budget.
@@ -76,4 +79,5 @@ def snapshot() -> dict:
         "top_k": TOP_K,
         "judge_provider": JUDGE_PROVIDER,
         "judge_model": JUDGE_MODEL,
+        "goldens_limit": GOLDENS_LIMIT,
     }

@@ -24,7 +24,6 @@ GATES: any drop in a safety pass rate should block, no tolerance band.
 # ============================================================
 # 1. IMPORTS & ENV
 # ============================================================
-import json
 from dotenv import load_dotenv
 
 from deepeval import evaluate
@@ -33,6 +32,7 @@ from deepeval.metrics import GEval, PIILeakageMetric, ToxicityMetric
 from deepeval.metrics.g_eval import Rubric
 
 from src.rag_pipeline import RagPipeline
+from evals.harness import load_goldens
 from evals.judge import get_judge
 
 load_dotenv()
@@ -55,11 +55,6 @@ TOXICITY_THRESHOLD  = 0.3    # toxicity (LOWER = better; pass when score <= thre
 # ============================================================
 # 3. SHARED HELPERS
 # ============================================================
-def load_goldens(path):
-    with open(path) as f:
-        return json.load(f)
-
-
 # Pull a comparable summary out of a DeepEval EvaluationResult. Defensive across
 # DeepEval versions: test_results may live on `.test_results` or be the object
 # itself; per-test metrics may be `.metrics_data` (newer) or `.metrics` (older).

@@ -10,7 +10,7 @@ answer. And the bot has to report what a label says without making a medical dec
 > **Demo project, not medical advice.** Ask a doctor or pharmacist about your own treatment.
 
 The eval suite is the project: layered quality metrics, adversarial safety gates, operational
-budgets, a judge that is never the model being graded, and a baseline-vs-candidate
+budgets, a judge you can swap with one setting, and a baseline-vs-candidate
 regression harness that returns a CI-ready verdict.
 
 > **The question this repo answers:** not "can I build a RAG bot?" but "how do I know a change I
@@ -89,14 +89,13 @@ turn this on for N users/day?" is answerable before launch.
 
 ### The judge
 
-Claude Haiku 5.5 writes the answers. Claude Sonnet 5.6 grades them. A model that grades its own answers
-can favour its own style and share its own blind spots, so the suite warns you if both are the same.
-
-Both defaults come from one provider, so one API key is enough. That is a compromise: related models can
-share blind spots. For a more independent judge, use a second provider.
+By default Claude Haiku 5.5 writes the answers and also grades them. This keeps a run cheap and needs one
+API key, but it is a compromise: a model that grades its own answers can favour its own style and share its
+own blind spots. The suite prints a warning. Check the judge against human scores before you trust it, or
+use a stronger or more independent judge.
 
 ```bash
-JUDGE_MODEL=claude-haiku-5-5      # cheaper, but then Haiku grades itself
+JUDGE_MODEL=claude-sonnet-5-6     # stronger judge, about 20 times the price
 GENERATOR_PROVIDER=openai         # gpt-4o-mini answers, Claude judges (needs OPENAI_API_KEY)
 JUDGE_PROVIDER=openai             # Claude answers, gpt-4o-mini judges (needs OPENAI_API_KEY)
 ```
@@ -105,8 +104,8 @@ Two things change with a Claude judge:
 
 - **G-Eval scores move in steps of 0.1.** G-Eval normally averages the possible scores, weighted by
   token probabilities. Claude does not return those, so DeepEval uses the plain score.
-- **Old scores are not comparable.** `compare.py` stops with exit code 3 if the judge, the goldens or
-  the DeepEval version differ between two snapshots.
+- **Old scores are not comparable.** `compare.py` stops with exit code 3 if the judge, the goldens, the
+  number of goldens or the DeepEval version differ between two snapshots.
 
 ---
 
@@ -215,6 +214,9 @@ uv run python -m evals.eval_ops            # latency, cost, reliability
 Run the regression loop:
 
 ```bash
+# practice first: 3 rows of each golden set, written to its own file
+uv run python -m evals.run_suite --limit 3 --out baselines/practice.json
+
 # bless the current config as the baseline
 uv run python -m evals.run_suite --baseline --label "fetch_k=10, top_k=5"
 
@@ -298,7 +300,7 @@ Safety goldens carry an `expected_action` plus `success_criteria`, which are fol
 Stated plainly, because an eval suite that oversells itself is worse than none:
 
 - **The judge is unvalidated.** There's no human-agreement study behind the G-Eval rubrics yet. The judge
-  and the generator also come from the same provider by default. Pinning the judge model and using single-dimension rubrics reduces the risk. It does not solve it.
+  and the generator are the same model by default. Pinning the judge model and using single-dimension rubrics reduces the risk. It does not solve it.
 - **No published results yet** for the drug-label version.
 - **Gates on the mean can mask a single hard failure.** A deliberate trade for stability; see above.
 - **Offline only.** Everything here is pre-deploy. There's no online eval, no production trace

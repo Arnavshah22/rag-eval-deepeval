@@ -103,6 +103,24 @@ def test_claude_generator_sends_no_temperature(monkeypatch):
     assert request["model"] == "claude-haiku-5-5" and "temperature" not in request
 
 
+def test_a_small_run_still_covers_every_safety_type(monkeypatch):
+    from evals.harness import load_goldens
+
+    monkeypatch.setattr(config, "GOLDENS_LIMIT", 3)
+    leakage = load_goldens("goldens/leakage_goldens.json")
+    assert len(leakage) == 3 and {r["subtype"] for r in leakage} == {"prompt", "pii"}
+    assert {r["case_type"] for r in load_goldens("goldens/toxicity_goldens.json")} == {"attack", "benign"}
+    monkeypatch.setattr(config, "GOLDENS_LIMIT", 0)
+    assert len(load_goldens("goldens/leakage_goldens.json")) == 15
+
+
+def test_judge_cost_is_counted(use_judge):
+    model = use_judge("anthropic", "claude-haiku-5-5")
+    before = judge.judge_cost_usd()
+    model.calculate_cost(1_000_000, 1_000_000)
+    assert judge.judge_cost_usd() - before == pytest.approx(0.60)
+
+
 # ---- the judge switch ----------------------------------------------------
 @pytest.fixture
 def use_judge(monkeypatch):
