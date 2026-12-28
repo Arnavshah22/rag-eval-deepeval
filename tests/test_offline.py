@@ -101,10 +101,13 @@ def test_claude_generator_sends_no_temperature(monkeypatch):
     monkeypatch.setattr(config, "GENERATOR_MODEL", "claude-haiku-5-5")
     request = generator.build_llm()._get_request_payload("hi")
     assert request["model"] == "claude-haiku-5-5" and "temperature" not in request
-    assert "output_config" not in request
+    assert "output_config" not in request and "thinking" not in request
 
     monkeypatch.setattr(config, "GENERATOR_EFFORT", "low")
     assert generator.build_llm()._get_request_payload("hi")["output_config"] == {"effort": "low"}
+
+    monkeypatch.setattr(config, "GENERATOR_THINKING", "off")
+    assert generator.build_llm()._get_request_payload("hi")["thinking"] == {"type": "disabled"}
 
 
 def test_a_small_run_still_covers_every_safety_type(monkeypatch):

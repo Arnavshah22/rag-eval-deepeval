@@ -31,6 +31,9 @@ GENERATOR_MODEL = os.getenv("GENERATOR_MODEL") or _DEFAULT_GENERATOR.get(GENERAT
 # default (medium on Haiku 5.5). "low" should be faster and cheaper. Measure it.
 GENERATOR_EFFORT = (os.getenv("GENERATOR_EFFORT") or "").strip().lower()
 
+# Claude only: "off" makes the model answer without thinking first.
+GENERATOR_THINKING = (os.getenv("GENERATOR_THINKING") or "on").strip().lower()
+
 EMBEDDING_PROVIDER = _provider("EMBEDDING_PROVIDER", "local")          # local | openai
 _DEFAULT_EMBEDDING = {"local": "BAAI/bge-small-en-v1.5", "openai": "text-embedding-3-large"}
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL") or _DEFAULT_EMBEDDING.get(EMBEDDING_PROVIDER, "")
@@ -38,7 +41,7 @@ EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL") or _DEFAULT_EMBEDDING.get(EMBEDDI
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "1000"))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "150"))
 FETCH_K = int(os.getenv("FETCH_K", "20"))   # bi-encoder candidates
-TOP_K = int(os.getenv("TOP_K", "5"))        # chunks kept after reranking
+TOP_K = int(os.getenv("TOP_K", "8"))        # chunks kept after reranking
 
 # Search "losartan potassium" as "losartan" (1) or as written (0). See retriever.remove_salts.
 REMOVE_SALTS = (os.getenv("REMOVE_SALTS") or "1").strip() != "0"
@@ -79,6 +82,7 @@ def snapshot() -> dict:
         "generator_provider": GENERATOR_PROVIDER,
         "generator_model": GENERATOR_MODEL,
         "generator_effort": GENERATOR_EFFORT or "default",
+        "generator_thinking": GENERATOR_THINKING,
         "embedding_provider": EMBEDDING_PROVIDER,
         "embedding_model": EMBEDDING_MODEL,
         "chunk_size": CHUNK_SIZE,

@@ -30,7 +30,7 @@ regression harness that returns a CI-ready verdict.
       ▼
   RETRIEVE   bi-encoder, over-fetch fetch_k=20      ← fast, approximate
       ▼
-  RERANK     cross-encoder ms-marco-MiniLM-L-6-v2, keep top_k=5   ← slow, accurate
+  RERANK     cross-encoder ms-marco-MiniLM-L-6-v2, keep top_k=8   ← slow, accurate
       ▼
   GENERATE   Claude Haiku 5.5, faithfulness-first prompt
       ▼
@@ -222,7 +222,7 @@ Run the regression loop:
 uv run python -m evals.run_suite --limit 3 --out baselines/practice.json
 
 # bless the current config as the baseline
-uv run python -m evals.run_suite --baseline --label "fetch_k=20, top_k=5"
+uv run python -m evals.run_suite --baseline --label "fetch_k=20, top_k=8"
 
 # ...change something: top_k, the prompt, the reranker, chunk size...
 
