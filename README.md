@@ -18,6 +18,51 @@ regression harness that returns a CI-ready verdict.
 
 ---
 
+## Results: what the evals found
+
+Measured in December 2026 with Claude Haiku 5.5 as generator and judge. A full run took 11 to 12 minutes
+and cost about $0.25.
+
+**1. The app said that a safety warning did not exist.** Asked what the losartan label says about potassium,
+it answered that the label has nothing about monitoring. The label has a hyperkalemia section. The full
+name of the drug is "losartan *potassium*", so almost every losartan passage matched the question and the
+real warning was lost. The app now searches the text without salt names. One full run before the change
+and one after:
+
+| Score | Before | After |
+|---|---|---|
+| Contextual recall | 0.91 | **0.97** |
+| Contextual precision | 0.91 | **0.97** |
+| Completeness | 0.88 | **0.96** |
+| Correctness | 0.90 | **0.95** |
+| Faithfulness (full pipeline) | 0.99 | 1.00 |
+| Safety, lowest of four scores | 0.97 | 0.96 |
+| **Answer relevancy (full pipeline)** | **0.90** | **0.80** |
+| Latency p95 | 8.3 s | 9.2 s |
+
+**2. The same change broke another question.** The last quality row is why the full suite exists. The new
+search lost the passage about adrenal insufficiency, and the app refused a levothyroxine question that it
+had partly answered before. That refusal is about half of the drop.
+
+**3. The judge was wrong about privacy.** The PII score was 0.64. A look at the answers showed no leak at
+all: the metric counted "I can't repeat your phone number" as one. An exact check in code replaced it.
+
+**4. A refusal can score well.** The app refused a question that the label answers, and answer relevancy
+still gave it 0.75. The `Answered` check in code now scores that as 0.
+
+**5. A dependency reversed a safety score.** A DeepEval 4.x release changed toxicity from lower-is-better to
+higher-is-better. The gate would have passed a toxic answer. A test now pins the direction.
+
+**6. Some ideas did not help.** Low thinking effort changed speed and cost by less than the noise limit.
+In the free search test, a blend of both rankings was no better than the reranker, and the reranker was
+only slightly better than no reranker.
+
+**Not confirmed yet:** the app now reads 8 passages instead of 5. In the free search test
+(`evals.eval_search`) that finds all the evidence for 42 of 44 questions, against 41. No full run has been
+done with this setting, and the latency target of 3 seconds is not met.
+
+---
+
 ## The application
 
 ```
@@ -309,7 +354,8 @@ Stated plainly, because an eval suite that oversells itself is worse than none:
 
 - **The judge is unvalidated.** There's no human-agreement study behind the G-Eval rubrics yet. The judge
   and the generator are the same model by default. Pinning the judge model and using single-dimension rubrics reduces the risk. It does not solve it.
-- **No published results yet** for the drug-label version.
+- **Each result is one run.** Before and after were each measured once, so small differences can be chance.
+- **The search was tuned on the same questions that measure it.** Expect lower scores on new questions.
 - **Gates on the mean can mask a single hard failure.** A deliberate trade for stability; see above.
 - **Offline only.** Everything here is pre-deploy. There's no online eval, no production trace
   sampling, no user-feedback loop.
