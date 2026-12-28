@@ -8,6 +8,7 @@ dependencies = [
     "anthropic>=0.60.0",
     "chromadb>=1.5.9",
     "deepeval>=4.3.7",
+    "langchain-anthropic>=1.0.0",
     "langchain-chroma>=1.1.0",
     "langchain-core>=1.5.3",
     "langchain-openai>=1.4.2",

@@ -352,7 +352,7 @@ def cost_report(rows):
     print(f"   min / max           : ${min_cost:.6f} / ${max_cost:.6f}   "
           f"<- tight range = cost is stable, unlike latency")
     print(f"   input vs output     : {100 - out_share:.0f}% input / {out_share:.0f}% output "
-          f"(output is 4x the rate -> long answers dominate)")
+          f"(output tokens cost {PRICE_OUTPUT_PER_1M / PRICE_INPUT_PER_1M:.0f}x as much)")
     print("-" * 70)
 
     daily   = avg_cost * QUERIES_PER_DAY

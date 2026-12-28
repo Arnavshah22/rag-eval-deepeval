@@ -41,7 +41,7 @@ from evals import (
     eval_safety,
     eval_ops,
 )
-from evals.judge import judge_name, require_keys
+from evals.judge import judge_name, require_keys, warn_if_self_graded
 from evals.metric_registry import rule_for
 
 
@@ -236,6 +236,7 @@ def main():
     args = parser.parse_args()
 
     require_keys()
+    warn_if_self_graded()
     out = args.out or (BASELINE_PATH if args.baseline else CANDIDATE_PATH)
 
     snapshot = run_suite(label=args.label, quiet=args.quiet, full=args.full)

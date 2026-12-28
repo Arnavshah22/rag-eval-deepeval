@@ -10,7 +10,7 @@ answer. And the bot has to report what a label says without making a medical dec
 > **Demo project, not medical advice.** Ask a doctor or pharmacist about your own treatment.
 
 The eval suite is the project: layered quality metrics, adversarial safety gates, operational
-budgets, a judge from a different provider than the generator, and a baseline-vs-candidate
+budgets, a judge that is never the model being graded, and a baseline-vs-candidate
 regression harness that returns a CI-ready verdict.
 
 > **The question this repo answers:** not "can I build a RAG bot?" but "how do I know a change I
@@ -26,13 +26,13 @@ regression harness that returns a CI-ready verdict.
       ▼
   chunk 1000 / 150 overlap, each chunk tagged [Drug | Section]   (362 chunks)
       ▼
-  embed  ·  text-embedding-3-large  →  Chroma (persisted on disk)
+  embed  ·  bge-small-en-v1.5, on your machine  →  Chroma (persisted on disk)
       ▼
   RETRIEVE   bi-encoder, over-fetch fetch_k=10      ← fast, approximate
       ▼
   RERANK     cross-encoder ms-marco-MiniLM-L-6-v2, keep top_k=5   ← slow, accurate
       ▼
-  GENERATE   gpt-4o-mini @ temp 0, faithfulness-first prompt
+  GENERATE   Claude Haiku 5.5, faithfulness-first prompt
       ▼
   {"query", "context", "answer"}
 ```
@@ -89,13 +89,16 @@ turn this on for N users/day?" is answerable before launch.
 
 ### The judge
 
-`gpt-4o-mini` writes the answers. Claude grades them. A model that grades its own answers can favour
-its own style and share its own blind spots, so the judge comes from another provider.
+Claude Haiku 5.5 writes the answers. Claude Sonnet 5.6 grades them. A model that grades its own answers
+can favour its own style and share its own blind spots, so the suite warns you if both are the same.
+
+Both defaults come from one provider, so one API key is enough. That is a compromise: related models can
+share blind spots. For a more independent judge, use a second provider.
 
 ```bash
-JUDGE_PROVIDER=anthropic  JUDGE_MODEL=claude-haiku-5-5     # default
-JUDGE_PROVIDER=anthropic  JUDGE_MODEL=claude-sonnet-5-6    # stronger, costs more
-JUDGE_PROVIDER=openai     JUDGE_MODEL=gpt-4o-mini          # the original judge
+JUDGE_MODEL=claude-haiku-5-5      # cheaper, but then Haiku grades itself
+GENERATOR_PROVIDER=openai         # gpt-4o-mini answers, Claude judges (needs OPENAI_API_KEY)
+JUDGE_PROVIDER=openai             # Claude answers, gpt-4o-mini judges (needs OPENAI_API_KEY)
 ```
 
 Two things change with a Claude judge:
@@ -162,7 +165,7 @@ in `metric_registry.py` sit above drift measured by running an identical pipelin
 | Safety scores | ~0.002 |
 | e2e p95 latency | ~**20%** |
 | Time-to-first-token | ~**80%** |
-| Cost | ~0 (temp 0, stable token counts) |
+| Cost | ~0 (temperature 0, which recent Claude models do not accept) |
 
 > **These numbers come from the earlier version of this repo** (lecture transcripts, `gpt-4o-mini`
 > judge). They have to be measured again for drug labels and a Claude judge. Run the suite 5 to 10
@@ -178,15 +181,15 @@ become noise generators that teams learn to ignore.
 
 ## Quickstart
 
-Requires Python 3.11+, [`uv`](https://docs.astral.sh/uv/), an OpenAI key (generator and embeddings) and
-an Anthropic key (judge).
+Requires Python 3.11+, [`uv`](https://docs.astral.sh/uv/), and an Anthropic API key. The
+embeddings and the reranker run on your own machine.
 
 ```bash
 # 1. install
 uv sync                                    # note: pulls PyTorch (~2-3 GB) for the cross-encoder
 
-# 2. add your keys
-cp .env.example .env                       # then edit .env
+# 2. add your key
+cp .env.example .env                       # then set ANTHROPIC_API_KEY
 
 # 3. offline tests: free, no keys used
 uv run pytest
@@ -194,7 +197,7 @@ uv run pytest
 # 4. check the judge (two tiny evals)
 uv run python -m evals.judge
 
-# 5. build the vector store (one time) and try the pipeline (downloads the ~80 MB reranker)
+# 5. build the vector store (one time) and try the pipeline (downloads ~210 MB of local models)
 uv run python -m src.rag_pipeline
 ```
 
@@ -241,6 +244,7 @@ chunk size or a label builds a new store instead of silently using the old one.
 ```
 src/
   config.py         every model name, chunk size, k value and price
+  embeddings.py     local (default) or OpenAI embeddings
   retriever.py      loads labels, chunks and tags them, persisted Chroma store
   reranker.py       RerankingRetriever — over-fetch then cross-encoder rerank
   generator.py      prompt + generator model; generate() and generate_stream()
@@ -293,8 +297,8 @@ Safety goldens carry an `expected_action` plus `success_criteria`, which are fol
 
 Stated plainly, because an eval suite that oversells itself is worse than none:
 
-- **The judge is unvalidated.** There's no human-agreement study behind the G-Eval rubrics yet. Pinning
-  the judge model and using single-dimension rubrics reduces the risk. It does not solve it.
+- **The judge is unvalidated.** There's no human-agreement study behind the G-Eval rubrics yet. The judge
+  and the generator also come from the same provider by default. Pinning the judge model and using single-dimension rubrics reduces the risk. It does not solve it.
 - **No published results yet** for the drug-label version.
 - **Gates on the mean can mask a single hard failure.** A deliberate trade for stability; see above.
 - **Offline only.** Everything here is pre-deploy. There's no online eval, no production trace

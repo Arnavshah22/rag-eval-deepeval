@@ -17,13 +17,29 @@ Both share the exact same prompt, model, and chain — the only difference is
 that one waits for the whole answer and the other emits it token-by-token.
 """
 
-from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 
 from src import config   # also loads .env
 
-llm = ChatOpenAI(model=config.GENERATOR_MODEL, temperature=0)
+
+def build_llm():
+    if config.GENERATOR_PROVIDER == "anthropic":
+        from langchain_anthropic import ChatAnthropic
+
+        # temperature is left unset: recent Claude models reject it. Answers can
+        # therefore vary a little between runs. max_tokens also covers thinking.
+        return ChatAnthropic(model=config.GENERATOR_MODEL, max_tokens=4096)
+    if config.GENERATOR_PROVIDER == "openai":
+        from langchain_openai import ChatOpenAI
+
+        return ChatOpenAI(model=config.GENERATOR_MODEL, temperature=0)
+    raise ValueError(
+        f"GENERATOR_PROVIDER must be 'anthropic' or 'openai', got {config.GENERATOR_PROVIDER!r}"
+    )
+
+
+llm = build_llm()
 
 # The abstention sentence is fixed so the app and the evals can recognise it.
 ABSTENTION = "I don't have enough information in the drug labels to answer that."

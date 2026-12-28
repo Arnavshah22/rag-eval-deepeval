@@ -8,8 +8,8 @@ A RAG application (question answering over 10 FDA drug labels in `data/labels/`)
 DeepEval-based evaluation suite around it. The interesting part of the repo is the eval suite and its
 regression-testing machinery, not the RAG app itself.
 
-Requires `OPENAI_API_KEY` (generator, embeddings) and `ANTHROPIC_API_KEY` (default judge) in a `.env`
-at the project root. Python 3.11, managed with `uv`. Never print or commit keys.
+Requires only `ANTHROPIC_API_KEY` in a `.env` at the project root: Claude Haiku answers, Claude Sonnet
+judges, and the embeddings run locally. `OPENAI_API_KEY` is needed only if a provider setting is `openai`. Python 3.11, managed with `uv`. Never print or commit keys.
 
 ## Commands
 
@@ -49,7 +49,7 @@ uv run python -m evals.compare
 uv run python -m evals.compare --baseline a.json --candidate b.json --all
 ```
 
-Every eval makes many live calls (OpenAI for generation, the judge provider for scoring). A full
+Every eval makes many live calls (the generator, plus the judge for scoring). A full
 `run_suite` is slow and costs real money — prefer running a single eval while iterating.
 
 `goldens/generate_goldens.py` writes extra *draft* goldens to `goldens/drafts.json`. Nothing reads that
@@ -64,6 +64,7 @@ file: a person has to review a draft and copy it into a golden set.
 
 - **config.py** — the only place for model names, chunk sizes, k values, prices and the judge. Each value
   can be overridden by an environment variable. `snapshot()` is stamped into every result file.
+- **embeddings.py** — `get_embeddings()`: local sentence-transformers model by default, OpenAI optional.
 - **retriever.py** — loads `data/labels/*.json`, makes one document per label section, chunks at
   1000/150, and prefixes each chunk with `[Drug | Section]`. Keep that tag: labels repeat each other, and
   the prompt relies on it to avoid mixing drugs. The store folder name is a fingerprint of the chunks and
@@ -71,7 +72,7 @@ file: a person has to review a draft and copy it into a golden set.
 - **reranker.py** — `RerankingRetriever` over-fetches `fetch_k` with the bi-encoder, then reranks
   with the `cross-encoder/ms-marco-MiniLM-L-6-v2` cross-encoder and keeps `top_k`. Downloads ~80MB
   on first use.
-- **generator.py** — `config.GENERATOR_MODEL`, temperature 0, behind one faithfulness-first prompt. The
+- **generator.py** — `config.GENERATOR_MODEL` behind one faithfulness-first prompt. The
   prompt is also the safety surface: scope, personal medical decisions, emergencies, toxicity, prompt
   leakage and PII rules live in it, and the passages and the question are wrapped in `<LABEL_PASSAGES>` /
   `<USER_QUESTION>` blocks that the prompt declares untrusted. Editing this prompt is the main lever the

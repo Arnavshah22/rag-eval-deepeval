@@ -11,10 +11,10 @@ from pathlib import Path
 
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
-from langchain_openai import OpenAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 from src import config
+from src.embeddings import get_embeddings
 
 DB_ROOT = Path("chroma_store")
 
@@ -64,7 +64,7 @@ def store_dir(chunks: list[Document]) -> Path:
 
 
 def load_store() -> Chroma:
-    embeddings = OpenAIEmbeddings(model=config.EMBEDDING_MODEL)
+    embeddings = get_embeddings()
     chunks = build_chunks()
     path = store_dir(chunks)
     done = path / "COMPLETE"               # written last, so a failed build is not reused

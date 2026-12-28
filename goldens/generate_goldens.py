@@ -8,6 +8,7 @@ import json, random
 
 from deepeval.synthesizer import Synthesizer
 
+from evals.judge import get_judge
 from src.retriever import build_chunks
 
 # --- generate ---
@@ -15,7 +16,7 @@ chunks = [c.page_content for c in build_chunks()]
 sample = random.sample(chunks, min(15, len(chunks)))     # ~12 chunks -> keep the set small
 contexts = [[c] for c in sample]                          # each context = one chunk
 
-synthesizer = Synthesizer(model="gpt-4.1-mini")                # the generator/critic model -- pin it
+synthesizer = Synthesizer(model=get_judge())
 goldens = synthesizer.generate_goldens_from_contexts(
     contexts=contexts,
     include_expected_output=True,       # <-- THIS gives you the ideal_answer

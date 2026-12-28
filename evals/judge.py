@@ -1,8 +1,8 @@
 """
 evals/judge.py -- the LLM judge, chosen by one setting.
 
-    JUDGE_PROVIDER=anthropic   JUDGE_MODEL=claude-haiku-5-5     (default)
-    JUDGE_PROVIDER=anthropic   JUDGE_MODEL=claude-sonnet-5-6
+    JUDGE_PROVIDER=anthropic   JUDGE_MODEL=claude-sonnet-5-6    (default)
+    JUDGE_PROVIDER=anthropic   JUDGE_MODEL=claude-haiku-5-5     (cheaper)
     JUDGE_PROVIDER=openai      JUDGE_MODEL=gpt-4o-mini
 
 Every eval asks get_judge() for its model, so one run can never mix judges.
@@ -66,12 +66,17 @@ def judge_name() -> str:
 
 def require_keys():
     """Fail before the first paid call, not halfway through a suite."""
-    needed = {"OPENAI_API_KEY"}            # the generator and the embeddings
-    if config.JUDGE_PROVIDER == "anthropic":
-        needed.add("ANTHROPIC_API_KEY")
+    providers = {config.GENERATOR_PROVIDER, config.EMBEDDING_PROVIDER, config.JUDGE_PROVIDER}
+    key_for = {"openai": "OPENAI_API_KEY", "anthropic": "ANTHROPIC_API_KEY"}
+    needed = {key_for[p] for p in providers if p in key_for}
     missing = sorted(k for k in needed if not os.getenv(k))
     if missing:
         raise SystemExit(f"Missing in .env: {', '.join(missing)}")
+
+
+def warn_if_self_graded():
+    if (config.GENERATOR_PROVIDER, config.GENERATOR_MODEL) == (config.JUDGE_PROVIDER, config.JUDGE_MODEL):
+        print(f"WARNING: {config.JUDGE_MODEL} is grading its own answers. Scores may be too high.")
 
 
 def main():

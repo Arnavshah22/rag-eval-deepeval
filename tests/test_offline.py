@@ -61,6 +61,48 @@ def test_store_folder_changes_with_chunk_size(monkeypatch):
     assert retriever.store_dir(retriever.build_chunks()) != before
 
 
+def test_local_embeddings_mark_the_question_but_not_the_passages(monkeypatch):
+    import numpy as np
+
+    from src import embeddings
+
+    seen = []
+
+    class FakeModel:
+        def __init__(self, name):
+            pass
+
+        def encode(self, texts, normalize_embeddings):
+            seen.extend(texts)
+            return np.ones((len(texts), 3))
+
+    monkeypatch.setattr("sentence_transformers.SentenceTransformer", FakeModel)
+    model = embeddings.LocalEmbeddings("BAAI/bge-small-en-v1.5")
+    assert model.embed_documents(["passage"]) == [[1.0, 1.0, 1.0]]
+    model.embed_query("question")
+    assert seen == ["passage", embeddings.BGE_QUERY_PROMPT + "question"]
+
+
+# ---- one key is enough ---------------------------------------------------
+def test_defaults_need_only_the_anthropic_key(monkeypatch):
+    for name, value in {"GENERATOR_PROVIDER": "anthropic", "EMBEDDING_PROVIDER": "local", "JUDGE_PROVIDER": "anthropic"}.items():
+        monkeypatch.setattr(config, name, value)
+    monkeypatch.delenv("OPENAI_API_KEY", raising=False)
+    judge.require_keys()
+    monkeypatch.delenv("ANTHROPIC_API_KEY")
+    with pytest.raises(SystemExit, match="ANTHROPIC_API_KEY"):
+        judge.require_keys()
+
+
+def test_claude_generator_sends_no_temperature(monkeypatch):
+    from src import generator
+
+    monkeypatch.setattr(config, "GENERATOR_PROVIDER", "anthropic")
+    monkeypatch.setattr(config, "GENERATOR_MODEL", "claude-haiku-5-5")
+    request = generator.build_llm()._get_request_payload("hi")
+    assert request["model"] == "claude-haiku-5-5" and "temperature" not in request
+
+
 # ---- the judge switch ----------------------------------------------------
 @pytest.fixture
 def use_judge(monkeypatch):
