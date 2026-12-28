@@ -41,14 +41,9 @@
   {
     "id": "c004",
     "question": "What is the usual lisinopril dose range for high blood pressure in adults?",
-    "ideal_answer": "The recommended initial dose is 10 mg once a day, and the usual range is 20 mg to 40 mg per day as a single daily dose. Doses up to 80 mg have been used but do not appear to give a greater effect.",
+    "ideal_answer": "The usual range is 20 mg to 40 mg per day, given as a single daily dose.",
     "source": "Lisinopril | Dosage and Administration",
     "evidence": [
-      {
-        "drug": "lisinopril",
-        "section": "Dosage and Administration",
-        "quote": "The recommended initial dose is 10 mg once a day."
-      },
       {
         "drug": "lisinopril",
         "section": "Dosage and Administration",

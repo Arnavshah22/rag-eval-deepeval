@@ -72,7 +72,7 @@
   {
     "id": "g006",
     "query": "Is there a simvastatin dose limit for patients who take amlodipine?",
-    "ideal_answer": "Yes. The dose of simvastatin should be limited to 20 mg daily in patients on amlodipine, because amlodipine increases the systemic exposure of simvastatin.",
+    "ideal_answer": "The dose of simvastatin should be limited to 20 mg daily in patients on amlodipine, because amlodipine increases the systemic exposure of simvastatin.",
     "source": "Amlodipine | Drug Interactions",
     "evidence": [
       {

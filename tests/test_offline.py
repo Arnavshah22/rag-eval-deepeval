@@ -362,3 +362,25 @@ def test_the_generator_reads_the_exact_label_text(monkeypatch):
     [result] = reranker.RerankingRetriever().invoke("q")
     assert result.page_content in {c.page_content for c in chunks}
     assert "losartan potassium" in result.page_content.lower()
+
+
+def test_blend_keeps_what_one_of_the_two_rankings_likes():
+    from evals.eval_search import pick
+
+    # passage 1 is second in the embedding search, but the reranker puts it last
+    ranked = ([0, 1, 2, 3], {0: 9.0, 1: 0.0, 2: 5.0, 3: 6.0})
+    assert pick(ranked, 4, 2, "embedding") == [0, 1]
+    assert pick(ranked, 4, 2, "rerank") == [0, 3]
+    assert set(pick(ranked, 4, 3, "blend")) == {0, 1, 3}
+
+
+def test_a_refusal_fails_when_the_labels_hold_the_answer():
+    from types import SimpleNamespace
+
+    from evals.eval_rag_pipeline import AnsweredMetric
+    from src.generator import ABSTENTION
+
+    assert all(row["evidence"] for row in goldens("faithfulness_dataset"))   # all answerable
+    metric = AnsweredMetric()
+    assert metric.measure(SimpleNamespace(actual_output=f"Call a doctor.\n\n{ABSTENTION} More text.")) == 0
+    assert metric.measure(SimpleNamespace(actual_output="2.5 mg once daily.")) == 1

@@ -135,6 +135,8 @@ both `harness.py` and `eval_safety.py` are deliberately defensive across DeepEva
 (`.test_results` or a bare list; `.metrics_data` or `.metrics`) and key pass/fail off each metric's
 own `success` flag so they stay direction-safe.
 
+Wrong refusals are caught in code (`AnsweredMetric` in `eval_rag_pipeline.py`), not by a judge.
+
 ### Superseded standalone eval scripts
 
 `eval_cost.py`, `eval_latency.py`, `eval_reliability.py` (merged into `eval_ops.py`),
