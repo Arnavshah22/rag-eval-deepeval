@@ -5,13 +5,14 @@ from deepeval import evaluate
 from deepeval.test_case import LLMTestCase
 from deepeval.metrics import ContextualRecallMetric, ContextualPrecisionMetric
 
+from src import config
 from src.reranker import RerankingRetriever
+from evals.judge import get_judge
 from evals.harness import load_goldens, summarize_by_metric, print_summary
 
 load_dotenv()
 
 GOLDEN_PATH = "goldens/retriever_goldens.json"
-JUDGE_MODEL = "gpt-4o-mini"   # NOTE: differs from the other evals (gpt-4o-mini)
 THRESHOLD = 0.7
 
 
@@ -37,8 +38,8 @@ def run(retriever):
 
     # 3. THE METRICS --- recall (did we miss?) and precision (ranked well?)
     metrics = [
-        ContextualRecallMetric(threshold=THRESHOLD, model=JUDGE_MODEL, include_reason=True),
-        ContextualPrecisionMetric(threshold=THRESHOLD, model=JUDGE_MODEL, include_reason=True),
+        ContextualRecallMetric(threshold=THRESHOLD, model=get_judge(), include_reason=True),
+        ContextualPrecisionMetric(threshold=THRESHOLD, model=get_judge(), include_reason=True),
     ]
 
     # 4. EVALUATE --- every metric on every case, batched + parallel, printed report.
@@ -47,12 +48,7 @@ def run(retriever):
         test_cases=test_cases,
         metrics=metrics,
         hyperparameters={
-            "retriever": "reranker",          # vs "reranked" when you swap it in
-            "embedding_model": "text-embedding-3-large",
-            "chunk_size": 1000,
-            "chunk_overlap": 150,
-            "top_k": 3,
-            "judge_model": JUDGE_MODEL,
+            **config.snapshot(),              # the real settings, so they cannot drift
             "golden_set": GOLDEN_PATH,
         },
     )

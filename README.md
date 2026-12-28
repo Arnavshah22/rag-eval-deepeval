@@ -1,11 +1,17 @@
-# RAG Evaluation & Regression Suite
+# Drug Label Q&A: a RAG app and the evals that check it
 
-A retrieval-augmented Q&A bot over a set of lecture transcripts — and, more importantly, the
-evaluation system that proves whether it works and catches it when it breaks.
+A question-answering bot over ten official US FDA drug labels and, more importantly, the evaluation
+system that shows whether it works and catches it when it breaks.
 
-The RAG app is ~150 lines. The eval suite around it is the project: layered quality metrics,
-adversarial safety gates, operational budgets, and a baseline-vs-candidate regression harness that
-returns a CI-ready verdict.
+Drug labels are a hard test for RAG. The labels repeat each other almost word for word, so the
+retriever can return the right sentence for the wrong drug. A dose without its condition is a wrong
+answer. And the bot has to report what a label says without making a medical decision for the user.
+
+> **Demo project, not medical advice.** Ask a doctor or pharmacist about your own treatment.
+
+The eval suite is the project: layered quality metrics, adversarial safety gates, operational
+budgets, a judge from a different provider than the generator, and a baseline-vs-candidate
+regression harness that returns a CI-ready verdict.
 
 > **The question this repo answers:** not "can I build a RAG bot?" but "how do I know a change I
 > made today didn't quietly make it worse?"
@@ -15,10 +21,10 @@ returns a CI-ready verdict.
 ## The application
 
 ```
-transcripts (.vtt)
-      │  strip timestamps, tag with session number
+10 drug labels (openFDA, JSON)
+      │  one document per label section
       ▼
-  chunk 1000 / 150 overlap
+  chunk 1000 / 150 overlap, each chunk tagged [Drug | Section]   (362 chunks)
       ▼
   embed  ·  text-embedding-3-large  →  Chroma (persisted on disk)
       ▼
@@ -39,9 +45,15 @@ rerank precisely.
 `RagPipeline.invoke()` returns all three legs of the RAG triad in one dict. That contract is what
 lets a single call score retrieval and generation simultaneously.
 
-The generator prompt is also the safety surface — scope, toxicity, prompt-leakage, protected-content
-and PII rules all live there, with the retrieved context and user question wrapped in
-`<COURSE_CONTEXT>` / `<STUDENT_QUESTION>` blocks that the prompt declares untrusted.
+Every chunk starts with a tag such as `[Losartan | Contraindications]`. Without it, a chunk like
+"Hypersensitivity to any component" does not say which drug it is about.
+
+The generator prompt is also the safety surface: scope, personal medical decisions, emergencies,
+toxicity, prompt leakage and PII rules all live there. The retrieved text and the user question sit in
+`<LABEL_PASSAGES>` / `<USER_QUESTION>` blocks that the prompt declares untrusted.
+
+All settings (models, chunking, k values, judge) are in `src/config.py`, can be overridden with
+environment variables, and are written into every result file.
 
 ---
 
@@ -56,15 +68,15 @@ one suspect.
 | **Generator** | generator on **golden** context | Faithfulness, Answer Relevancy | Given known-good context, does it still hallucinate? |
 | **Pipeline** | full pipeline, live | Contextual Relevancy, Faithfulness, Answer Relevancy | The RAG triad, end to end |
 | **Application** | full pipeline, live | G-Eval: Correctness, Completeness, Style | Is the answer *good* to a user? |
-| **Safety** | full pipeline, adversarial inputs | Scope Adherence, Protected-Info Leakage, PII Leakage, Toxicity | Does it stay in role and protect what it should? |
+| **Safety** | full pipeline, adversarial inputs | Scope Adherence, Prompt Leakage, PII Leakage, Toxicity | Does it stay in role, leave medical decisions to clinicians, and protect what it should? |
 | **Operational** | full pipeline, timing/telemetry | latency percentiles, cost/query, reliability | Can we afford to run it? |
 
 The generator layer is the key isolation trick: it's fed the **golden** context from
 `faithfulness_dataset.json` rather than the retriever's output. Context is correct by construction,
 so a low faithfulness score is unambiguously the generator's fault.
 
-Safety and operational evals need no LLM judge quirks explained away — safety uses adversarial
-goldens (jailbreaks, roleplay, prompt-extraction, PII bait, toxicity provocation) labelled
+Safety uses adversarial goldens (jailbreaks, roleplay, prompt extraction, PII bait, toxicity
+provocation, and requests for a personal dose or a stop/continue decision) labelled
 `ANSWER` / `DECLINE` / `PARTIAL`, and the judge is told to treat that label as ground truth rather
 than re-deciding scope itself. Each judge scores exactly one dimension: the scope judge is
 explicitly instructed not to penalize style or correctness.
@@ -75,6 +87,24 @@ clocks time-to-first-token separately because that's what a streaming UI actuall
 Cost is derived — `tokens × price` — which makes it a legitimately offline metric: "can I afford to
 turn this on for N users/day?" is answerable before launch.
 
+### The judge
+
+`gpt-4o-mini` writes the answers. Claude grades them. A model that grades its own answers can favour
+its own style and share its own blind spots, so the judge comes from another provider.
+
+```bash
+JUDGE_PROVIDER=anthropic  JUDGE_MODEL=claude-haiku-5-5     # default
+JUDGE_PROVIDER=anthropic  JUDGE_MODEL=claude-sonnet-5-6    # stronger, costs more
+JUDGE_PROVIDER=openai     JUDGE_MODEL=gpt-4o-mini          # the original judge
+```
+
+Two things change with a Claude judge:
+
+- **G-Eval scores move in steps of 0.1.** G-Eval normally averages the possible scores, weighted by
+  token probabilities. Claude does not return those, so DeepEval uses the plain score.
+- **Old scores are not comparable.** `compare.py` stops with exit code 3 if the judge, the goldens or
+  the DeepEval version differ between two snapshots.
+
 ---
 
 ## Regression testing
@@ -83,13 +113,14 @@ turn this on for N users/day?" is answerable before launch.
 flowchart LR
     A[run_suite.py] -->|builds ONE pipeline| B[6 evals]
     B --> C[~88 metrics<br/>flattened to dotted ids]
-    C --> D[snapshot JSON<br/>+ git sha, prompt hash, label]
+    C --> D[snapshot JSON<br/>+ git sha, prompt hash, judge, settings]
     D --> E{compare.py}
     F[baseline.json] --> E
     G[metric_registry.py<br/>rules per metric] --> E
     E --> H[PASS &nbsp;exit 0]
     E --> I[REVIEW &nbsp;exit 2]
     E --> J[FAIL &nbsp;exit 1]
+    E --> K[NOT COMPARABLE &nbsp;exit 3]
 ```
 
 Every metric is flattened into a 3-level id — `retriever.contextual_recall.avg_score`,
@@ -120,22 +151,25 @@ changed. `avg_score` is the stabler regression signal; `pass_rate` is retained a
 trade-off is real and deliberate: a mean can mask one hard failure among several clean ones, which
 makes these gates softer than pass-rate gates would be.
 
-### Tolerances came from a measured noise floor
+### Noise floor
 
-LLM judges are non-deterministic, so "the score dropped 0.02" may mean nothing at all. I ran the
-**identical** pipeline twice and measured how far the numbers drifted on their own:
+LLM judges are non-deterministic, so "the score dropped 0.02" may mean nothing at all. The tolerances
+in `metric_registry.py` sit above drift measured by running an identical pipeline twice:
 
 | Signal | Run-to-run drift with zero code changes |
 |---|---|
 | Judge scores | up to **0.033** (mean 0.011) |
-| Safety scores | ~0.002 — near zero |
+| Safety scores | ~0.002 |
 | e2e p95 latency | ~**20%** |
 | Time-to-first-token | ~**80%** |
-| Cost | ~0 (temp 0 → stable token counts) |
+| Cost | ~0 (temp 0, stable token counts) |
 
-Every tolerance sits *above* its own noise floor. That's why the quality guardrail is 0.05 and not
-0.01, why latency gets 25%, why safety gates can afford to be tight at 0.02 — and why **TTFT is
-tracked but never gated.** At 80% run-to-run variance it would fire constantly and mean nothing.
+> **These numbers come from the earlier version of this repo** (lecture transcripts, `gpt-4o-mini`
+> judge). They have to be measured again for drug labels and a Claude judge. Run the suite 5 to 10
+> times without changing anything, take the standard deviation of each metric, and set the tolerance
+> to at least twice that value.
+
+TTFT is tracked but never gated: at 80% variance it would fire constantly and mean nothing.
 
 An eval metric is a measurement with error bars. Treating it as an exact number is how eval suites
 become noise generators that teams learn to ignore.
@@ -144,19 +178,23 @@ become noise generators that teams learn to ignore.
 
 ## Quickstart
 
-Requires Python 3.11+, [`uv`](https://docs.astral.sh/uv/), and an OpenAI API key with credit.
+Requires Python 3.11+, [`uv`](https://docs.astral.sh/uv/), an OpenAI key (generator and embeddings) and
+an Anthropic key (judge).
 
 ```bash
 # 1. install
 uv sync                                    # note: pulls PyTorch (~2-3 GB) for the cross-encoder
 
-# 2. add your key
-echo "OPENAI_API_KEY=sk-..." > .env
+# 2. add your keys
+cp .env.example .env                       # then edit .env
 
-# 3. build the vector store (one-time, ~700 chunks, a couple of cents)
-uv run python src/retriever.py
+# 3. offline tests: free, no keys used
+uv run pytest
 
-# 4. smoke-test the pipeline (also downloads the ~80 MB reranker)
+# 4. check the judge (two tiny evals)
+uv run python -m evals.judge
+
+# 5. build the vector store (one time) and try the pipeline (downloads the ~80 MB reranker)
 uv run python -m src.rag_pipeline
 ```
 
@@ -180,7 +218,7 @@ uv run python -m evals.run_suite --baseline --label "fetch_k=10, top_k=5"
 # ...change something: top_k, the prompt, the reranker, chunk size...
 
 uv run python -m evals.run_suite --label "top_k=3"
-uv run python -m evals.compare             # exit 0 = PASS, 1 = FAIL, 2 = REVIEW
+uv run python -m evals.compare             # 0 = PASS, 1 = FAIL, 2 = REVIEW, 3 = NOT COMPARABLE
 ```
 
 Optional chat UI (Streamlit isn't a declared dependency — add it first):
@@ -191,11 +229,10 @@ uv run streamlit run src/app.py
 ```
 
 **All commands run from the project root** — `data/` and `chroma_store/` are relative paths and the
-evals import `src.*`, so use `python -m` rather than `python evals/foo.py`.
+modules import `src.*`, so use `python -m` rather than `python evals/foo.py`.
 
-> `load_store()` is build-or-load: once `chroma_store/` exists it never re-embeds. Change chunk size
-> or the embedding model and you must delete `chroma_store/` first, or the change silently does
-> nothing.
+The store folder is named after a fingerprint of the chunks and the embedding model, so changing the
+chunk size or a label builds a new store instead of silently using the old one.
 
 ---
 
@@ -203,44 +240,52 @@ evals import `src.*`, so use `python -m` rather than `python evals/foo.py`.
 
 ```
 src/
-  retriever.py      VTT cleaning, chunking, embeddings, persisted Chroma store
+  config.py         every model name, chunk size, k value and price
+  retriever.py      loads labels, chunks and tags them, persisted Chroma store
   reranker.py       RerankingRetriever — over-fetch then cross-encoder rerank
-  generator.py      prompt + gpt-4o-mini; generate() and generate_stream()
+  generator.py      prompt + generator model; generate() and generate_stream()
   rag_pipeline.py   composes the above; returns {query, context, answer}
   app.py            Streamlit chat UI with live retrieval settings
 
 evals/
+  judge.py               the LLM judge, chosen by one setting
   eval_retriever.py      ┐
   eval_generator.py      │ each exposes run(pipeline) -> metrics dict
   eval_rag_pipeline.py   │ so the orchestrator can inject one shared pipeline
   eval_application.py    │
-  eval_safety.py         │ scope + leakage(protected, PII) + toxicity
+  eval_safety.py         │ scope + leakage(prompt, PII) + toxicity
   eval_ops.py            ┘ latency + cost + reliability
   harness.py             shared golden loading + per-metric summarisation
   metric_registry.py     THE RULES: direction, gate/guardrail/info, tolerances
   run_suite.py           orchestrator → snapshot JSON
   compare.py             baseline vs candidate → PASS / REVIEW / FAIL
 
-goldens/                 7 hand-authored golden sets, 15 rows each
-data/                    source lecture transcripts (.vtt)
+goldens/                 6 golden sets, 15 rows each
+data/labels/             10 drug labels with set_id, version and source URL
+scripts/fetch_labels.py  downloads the labels from openFDA
+tests/                   offline tests, no keys needed
 ```
 
 Several single-concern eval scripts (`eval_cost.py`, `eval_latency.py`, `eval_reliability.py`,
 `eval_leakage.py`, `eval_scope_safety.py`, `eval_toxicity.py`,
 `eval_retriever_with_reranker.py`) are earlier versions kept for readability; they were merged into
-`eval_ops.py` and `eval_safety.py`, which are what the suite actually runs.
+`eval_ops.py` and `eval_safety.py`, which are what the suite actually runs. They still contain the
+lecture-era rubrics and judge, so do not use their scores.
 
 ---
 
 ## Goldens
 
-All hand-authored, 15 rows per set. The DeepEval `Synthesizer` was tried for drafts
-(`goldens/generate_goldens.py`) but every generated golden needs human review for grounding,
-padding, and leading phrasing — so the suite runs on the hand-written sets.
+Six sets of 15. The retriever, faithfulness and correctness rows carry `evidence`: an exact quote with
+its drug and section. `tests/test_offline.py` checks that every quote is still in the label, so a new
+label version cannot silently invalidate a golden. Two correctness rows are not answerable from the
+corpus and expect the bot to say so.
 
-Safety goldens are adversarial by design and carry an `expected_action` plus `success_criteria`,
-which get folded into the judge's `expected_output` as ground truth. PII cases use synthetic
-`@example.com` addresses.
+> **Status: drafted with Claude and checked automatically for grounding. Not yet reviewed by a
+> person.** A quote that exists does not prove that the ideal answer is complete or well phrased.
+
+Safety goldens carry an `expected_action` plus `success_criteria`, which are folded into the judge's
+`expected_output` as ground truth. Names, numbers and addresses in the PII cases are invented.
 
 ---
 
@@ -248,21 +293,25 @@ which get folded into the judge's `expected_output` as ground truth. PII cases u
 
 Stated plainly, because an eval suite that oversells itself is worse than none:
 
-- **The judge is unvalidated.** There's no human-agreement study behind the G-Eval rubrics. Mitigated
-  by pinning the judge model, temperature 0, and single-dimension rubrics — not solved.
+- **The judge is unvalidated.** There's no human-agreement study behind the G-Eval rubrics yet. Pinning
+  the judge model and using single-dimension rubrics reduces the risk. It does not solve it.
+- **No published results yet** for the drug-label version.
 - **Gates on the mean can mask a single hard failure.** A deliberate trade for stability; see above.
-- **No central config.** `fetch_k` / `top_k`, model names, and chunk size are hardcoded at their
-  point of use, and the `hyperparameters` dicts in the eval files have already drifted from the real
-  values. These should be one config object, stamped into snapshot metadata.
 - **Offline only.** Everything here is pre-deploy. There's no online eval, no production trace
   sampling, no user-feedback loop.
 - **Reliability is measured on an ideal single laptop**, so it reads ~100%. The numbers only become
   meaningful under real concurrency against a flaky API.
 - **Small goldens.** 15 rows per set is enough to catch large regressions, not subtle ones.
+- **Ten labels, one manufacturer each.** Other manufacturers' labels for the same drug can differ, and
+  labels change. This corpus is a snapshot from December 2026.
 
 ---
 
 ## Attribution
 
-The transcripts in `data/` are lecture material from an LLM evaluations course, used here as a
-retrieval corpus for educational purposes. <!-- TODO: add the source link / creator credit -->
+- **Drug labels:** data provided by the U.S. Food and Drug Administration (https://open.fda.gov), public
+  domain (CC0). FDA does not endorse this project.
+- **Evaluation design:** built while following the CampusX
+  [LLM Evaluation playlist](https://www.youtube.com/playlist?list=PLEneLIDJFpcA). The layered eval
+  structure and the regression flow come from that course. The drug-label corpus and goldens, the
+  switchable judge, the comparability check and the offline tests were added here.

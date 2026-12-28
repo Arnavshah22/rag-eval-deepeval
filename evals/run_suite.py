@@ -19,6 +19,7 @@ us say "baseline and candidate differ by exactly one change, nothing else."
 """
 
 import argparse
+import glob
 import hashlib
 import json
 import os
@@ -26,8 +27,9 @@ import subprocess
 import time
 from datetime import datetime, timezone
 
-from dotenv import load_dotenv
+import deepeval
 
+from src import config
 from src.rag_pipeline import RagPipeline
 from src.reranker import RerankingRetriever
 
@@ -39,9 +41,8 @@ from evals import (
     eval_safety,
     eval_ops,
 )
+from evals.judge import judge_name, require_keys
 from evals.metric_registry import rule_for
-
-load_dotenv()
 
 
 # ============================================================
@@ -102,14 +103,25 @@ def _prompt_hash():
         return "unknown"
 
 
+def _files_hash(pattern):
+    # Goldens and labels decide the scores too, so their content is recorded.
+    digest = hashlib.sha256()
+    for path in sorted(glob.glob(pattern)):
+        with open(path, "rb") as f:
+            digest.update(os.path.basename(path).encode() + f.read())
+    return digest.hexdigest()[:12]
+
+
 def build_metadata(label):
     return {
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "git_sha": _git_sha(),
         "prompt_hash": _prompt_hash(),
         "label": label,          # human note: what change this snapshot represents
-        # TODO: once you have a central config, stamp model / top_k / embedding here
-        #       so the baseline records exactly what pipeline it measured.
+        "deepeval_version": deepeval.__version__,
+        "goldens_hash": _files_hash("goldens/*_*.json"),
+        "labels_hash": _files_hash(f"{config.LABELS_DIR}/*.json"),
+        **config.snapshot(),     # models, chunking, k values and the judge
     }
 
 
@@ -130,6 +142,7 @@ def run_suite(label="", quiet=False, full=False):
     t_start = time.perf_counter()
 
     # --- build ONCE, inject everywhere ---
+    print(f"Judge: {judge_name()}")
     print("Building pipeline (once)...")
     rag = RagPipeline()
     # The retriever eval should measure the SAME retriever the pipeline uses, not
@@ -222,6 +235,7 @@ def main():
                         help="also write info metrics (avg/min/max/n, secondary latency/cost)")
     args = parser.parse_args()
 
+    require_keys()
     out = args.out or (BASELINE_PATH if args.baseline else CANDIDATE_PATH)
 
     snapshot = run_suite(label=args.label, quiet=args.quiet, full=args.full)

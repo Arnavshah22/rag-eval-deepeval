@@ -1,12 +1,13 @@
 [project]
 name = "rag-eval"
 version = "0.1.0"
-description = "Add your description here"
+description = "Question answering over FDA drug labels, with a layered evaluation and regression suite"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "anthropic>=0.60.0",
     "chromadb>=1.5.9",
-    "deepeval>=4.1.5",
+    "deepeval>=4.3.7",
     "langchain-chroma>=1.1.0",
     "langchain-core>=1.5.3",
     "langchain-openai>=1.4.2",
@@ -16,3 +17,8 @@ dependencies = [
     "python-dotenv>=1.2.2",
     "sentence-transformers>=5.7.0",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+filterwarnings = ["ignore::DeprecationWarning"]

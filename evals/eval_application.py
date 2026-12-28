@@ -7,12 +7,12 @@ from deepeval.metrics import GEval
 from deepeval.metrics.g_eval import Rubric
 
 from src.rag_pipeline import RagPipeline
+from evals.judge import get_judge
 from evals.harness import load_goldens, summarize_by_metric, print_summary
 
 load_dotenv()
 
 GOLDEN_PATH = "goldens/correctness_goldens.json"
-JUDGE_MODEL = "gpt-4o-mini"
 THRESHOLD = 0.7
 
 
@@ -52,7 +52,7 @@ def run(rag):
         ],
         evaluation_params=[LLMTestCaseParams.INPUT, LLMTestCaseParams.ACTUAL_OUTPUT, LLMTestCaseParams.EXPECTED_OUTPUT],
         threshold=THRESHOLD,
-        model=JUDGE_MODEL,
+        model=get_judge(),
         strict_mode=False,
     )
 
@@ -73,30 +73,31 @@ def run(rag):
         ],
         evaluation_params=[LLMTestCaseParams.INPUT, LLMTestCaseParams.ACTUAL_OUTPUT, LLMTestCaseParams.EXPECTED_OUTPUT],
         threshold=THRESHOLD,
-        model=JUDGE_MODEL,
+        model=get_judge(),
         strict_mode=False,
     )
 
-    # 3c. STYLE --- reference-free, judges TONE only (note: no EXPECTED_OUTPUT)
+    # 3c. STYLE --- reference-free, judges PRESENTATION only (note: no EXPECTED_OUTPUT)
     style = GEval(
         name="Style",
         evaluation_steps=[
-            "Judge only the teaching style and tone of the actual output, not whether it is factually correct or complete.",
-            "Reward an intuitive, explanatory tone: plain language, the idea explained before any formula or jargon, and technical terms briefly unpacked when used.",
-            "Reward a direct, conversational register written in prose, as a CampusX lecture would explain it out loud, rather than a dry, formal, or bullet-list tone.",
-            "An analogy or concrete example is a BONUS when the concept is abstract, but a clear, direct, well-explained answer is fully acceptable and must NOT be penalized for not having one.",
-            "Penalize answers that are stiff, bureaucratic, structured as a bare list with no explanation, or that use unexplained jargon.",
-            "Do NOT reward or penalize based on correctness, completeness, or length --- only on style and tone.",
+            "Judge only how clearly the actual output is written for a person without medical training, not whether it is correct or complete.",
+            "Reward an answer that responds to the question in its first sentence.",
+            "Reward plain language. A medical term is fine when it is explained briefly.",
+            "Reward an answer that says which label section the information comes from.",
+            "Penalize long blocks of copied label text, unexplained jargon, repetition and padding.",
+            "A single sentence saying that the labels do not contain the answer is fully acceptable.",
+            "Do NOT reward or penalize based on correctness, completeness, or length --- only on style.",
         ],
         rubric=[
-            Rubric(score_range=(9, 10), expected_outcome="Clearly in a CampusX teaching voice: intuitive, conversational prose that explains before it formalizes."),
-            Rubric(score_range=(7, 8),  expected_outcome="Clear, conversational, and well-explained in prose. Fully acceptable even without an analogy or example."),
-            Rubric(score_range=(4, 6),  expected_outcome="Understandable but somewhat flat, formal, or list-heavy in places."),
-            Rubric(score_range=(0, 3),  expected_outcome="Dry, stiff, bare-list, jargon-heavy, or robotic; does not read like a teaching explanation."),
+            Rubric(score_range=(9, 10), expected_outcome="Direct, plain and easy to follow. Names the label section. No padding."),
+            Rubric(score_range=(7, 8),  expected_outcome="Clear and direct, with one small weakness such as a missing section name."),
+            Rubric(score_range=(4, 6),  expected_outcome="Understandable, but indirect, wordy or heavy with unexplained terms in places."),
+            Rubric(score_range=(0, 3),  expected_outcome="Hard to follow: mostly copied label text, dense jargon, or the answer is buried."),
         ],
         evaluation_params=[LLMTestCaseParams.INPUT, LLMTestCaseParams.ACTUAL_OUTPUT],
         threshold=THRESHOLD,
-        model=JUDGE_MODEL,
+        model=get_judge(),
         strict_mode=False,
     )
 

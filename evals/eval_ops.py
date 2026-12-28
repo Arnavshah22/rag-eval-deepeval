@@ -41,6 +41,7 @@ import math
 import time
 from dotenv import load_dotenv
 
+from src import config
 from src.rag_pipeline import RagPipeline
 from src.generator import generate, generate_stream, prompt, llm
 
@@ -59,10 +60,10 @@ measured_chain = prompt | llm
 # these should be segmented (simple / medium / complex) so the numbers reflect
 # the traffic you actually get, not just easy questions.
 QUESTIONS = [
-    "What is the difference between reference-based and reference-free evals?",
-    "Explain what faithfulness measures in a RAG pipeline.",
-    "How does the G-Eval metric assign a score?",
-    "What is MMLU and why is contamination a problem?",
+    "Can atorvastatin be taken with food?",
+    "What is the starting dose of metformin for adults, and what is the maximum daily dose?",
+    "Which medicines should be taken at least 4 hours apart from levothyroxine, and why?",
+    "Compare what the lisinopril and losartan labels say about use during pregnancy.",
 ]
 
 
@@ -272,15 +273,14 @@ def run_latency(pipeline, verbose=True):
 # --- 7. COST: CONFIG ---
 COST_REPEATS = 3          # cost is stable, so fewer repeats needed than latency
 
-# Pricing: gpt-4o-mini, USD per 1M tokens (verified Aug 2026). Prices change --
-# keep them here as constants, never buried in code, and re-check the provider's
-# pricing page before trusting a budget.
-PRICE_INPUT_PER_1M        = 0.15    # cache-miss input
-PRICE_CACHED_INPUT_PER_1M = 0.075   # cached (repeated prefix) input -- half price
-PRICE_OUTPUT_PER_1M       = 0.60    # output (4x input -- long answers dominate)
+# USD per 1M tokens for the generator, from src/config.py. A KeyError here means you
+# changed GENERATOR_MODEL without adding its price.
+PRICE_INPUT_PER_1M, PRICE_CACHED_INPUT_PER_1M, PRICE_OUTPUT_PER_1M = (
+    config.GENERATOR_PRICES[config.GENERATOR_MODEL]
+)
 
 # Business projection knobs (set these to YOUR reality).
-QUERIES_PER_DAY = 2000              # expected doubt-solver traffic
+QUERIES_PER_DAY = 2000              # expected traffic
 USD_TO_INR      = 88.0              # approximate; set to the current rate
 
 # Budget (the "SLO" for cost): the offline pass/fail line.
@@ -342,7 +342,7 @@ def cost_report(rows):
     out_share = 100 * avg_cost_out / avg_cost if avg_cost else 0
 
     print("\n" + "=" * 70)
-    print(f"COST  (gpt-4o-mini @ ${PRICE_INPUT_PER_1M}/${PRICE_OUTPUT_PER_1M} per 1M in/out)")
+    print(f"COST  ({config.GENERATOR_MODEL} @ ${PRICE_INPUT_PER_1M}/${PRICE_OUTPUT_PER_1M} per 1M in/out)")
     print("=" * 70)
     print(f"samples                : {n}")
     print(f"avg input tokens       : {avg_in:8.0f}   ({avg_cached:.0f} cached)")

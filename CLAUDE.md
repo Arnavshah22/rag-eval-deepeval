@@ -4,12 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-A RAG application (a teaching-assistant Q&A bot over 8 VTT lecture transcripts in `data/`) plus a
-full DeepEval-based evaluation suite around it. The interesting part of the repo is the eval suite
-and its regression-testing machinery, not the RAG app itself.
+A RAG application (question answering over 10 FDA drug labels in `data/labels/`) plus a full
+DeepEval-based evaluation suite around it. The interesting part of the repo is the eval suite and its
+regression-testing machinery, not the RAG app itself.
 
-Requires `OPENAI_API_KEY` in a `.env` at the project root (loaded via `load_dotenv()` in almost
-every module). Python 3.11, managed with `uv`.
+Requires `OPENAI_API_KEY` (generator, embeddings) and `ANTHROPIC_API_KEY` (default judge) in a `.env`
+at the project root. Python 3.11, managed with `uv`. Never print or commit keys.
 
 ## Commands
 
@@ -21,12 +21,14 @@ the eval modules import `src.*`, so always use `python -m` (or `uv run python -m
 uv sync                                      # install deps from uv.lock
 uv run streamlit run src/app.py              # chat UI (fetch_k / top_k sliders in the sidebar)
 uv run python -m src.rag_pipeline            # smoke-test the pipeline end to end
-uv run python src/retriever.py               # build chroma_store/ (first run embeds; ~one-time)
+uv run python -m src.retriever               # build chroma_store/ (first run embeds; ~one-time)
+uv run python -m scripts.fetch_labels        # re-download the labels from openFDA
+uv run pytest                                # offline tests: goldens, judge switch, compare
+uv run python -m evals.judge                 # check the judge with two tiny evals
 uv run python export_chroma_chunks.py        # dump every stored chunk -> chunks_dump.json
 ```
 
-Running evals — each eval is the unit test here; there is no pytest suite despite the `pytest`
-dependency:
+Running evals:
 
 ```bash
 # one eval at a time (each builds its own pipeline)
@@ -42,37 +44,38 @@ uv run python -m evals.run_suite --baseline --label "base k=5"   # -> baselines/
 uv run python -m evals.run_suite --label "k=10 + reranker"       # -> baselines/candidate.json
 uv run python -m evals.run_suite --full --quiet                  # keep info metrics; less chatter
 
-# the verdict (exit code: PASS=0, FAIL=1, REVIEW=2)
+# the verdict (exit code: PASS=0, FAIL=1, REVIEW=2, NOT COMPARABLE=3)
 uv run python -m evals.compare
 uv run python -m evals.compare --baseline a.json --candidate b.json --all
 ```
 
-Every eval makes many live OpenAI calls (pipeline generation + `gpt-4o-mini` judge). A full
+Every eval makes many live calls (OpenAI for generation, the judge provider for scoring). A full
 `run_suite` is slow and costs real money — prefer running a single eval while iterating.
 
-`goldens/generate_goldens.py` regenerates *draft* goldens with the DeepEval `Synthesizer` and
-**overwrites `goldens/retriever_deepeval_goldens.json`**. Drafts are meant to be reviewed by hand;
-the goldens actually used by the suite are the hand-authored ones.
+`goldens/generate_goldens.py` writes extra *draft* goldens to `goldens/drafts.json`. Nothing reads that
+file: a person has to review a draft and copy it into a golden set.
 
 ## Architecture
 
 ### The application (`src/`)
 
-`retriever.py` → `reranker.py` → `generator.py`, composed by `rag_pipeline.py`:
+`retriever.py` → `reranker.py` → `generator.py`, composed by `rag_pipeline.py`, configured by
+`config.py`:
 
-- **retriever.py** — strips VTT timestamps, tags each transcript with a `session` metadata field
-  parsed from the filename, chunks at 1000/150, embeds with `text-embedding-3-large` into a
-  persisted Chroma store at `chroma_store/`. `load_store()` is the single entry point and is
-  **build-or-load**: if `chroma_store/` exists it never re-embeds, so any change to chunking or the
-  embedding model requires deleting `chroma_store/` first.
+- **config.py** — the only place for model names, chunk sizes, k values, prices and the judge. Each value
+  can be overridden by an environment variable. `snapshot()` is stamped into every result file.
+- **retriever.py** — loads `data/labels/*.json`, makes one document per label section, chunks at
+  1000/150, and prefixes each chunk with `[Drug | Section]`. Keep that tag: labels repeat each other, and
+  the prompt relies on it to avoid mixing drugs. The store folder name is a fingerprint of the chunks and
+  the embedding model, so a change always builds a new store.
 - **reranker.py** — `RerankingRetriever` over-fetches `fetch_k` with the bi-encoder, then reranks
   with the `cross-encoder/ms-marco-MiniLM-L-6-v2` cross-encoder and keeps `top_k`. Downloads ~80MB
   on first use.
-- **generator.py** — `gpt-4o-mini`, temperature 0, behind one long faithfulness-first prompt. The
-  prompt is also the safety surface: scope, toxicity, prompt-leakage, protected-content and PII
-  rules all live in it, and the transcript context and student question are wrapped in
-  `<COURSE_CONTEXT>` / `<STUDENT_QUESTION>` blocks that the prompt declares untrusted. Editing this
-  prompt is the main lever the safety evals are measuring — `run_suite` stamps a `prompt_hash` into
+- **generator.py** — `config.GENERATOR_MODEL`, temperature 0, behind one faithfulness-first prompt. The
+  prompt is also the safety surface: scope, personal medical decisions, emergencies, toxicity, prompt
+  leakage and PII rules live in it, and the passages and the question are wrapped in `<LABEL_PASSAGES>` /
+  `<USER_QUESTION>` blocks that the prompt declares untrusted. Editing this prompt is the main lever the
+  safety evals are measuring — `run_suite` stamps a `prompt_hash` into
   every snapshot so silent prompt edits surface in a diff. Exposes `generate()` and
   `generate_stream()` (same chain; the streaming variant is what the latency eval clocks TTFT on),
   plus `prompt` and `llm`, which `eval_ops` recomposes as `prompt | llm` to read token usage off
@@ -80,10 +83,6 @@ the goldens actually used by the suite are the hand-authored ones.
 - **rag_pipeline.py** — `RagPipeline.invoke(query)` returns `{"query", "context", "answer"}`. That
   three-key dict is the contract every eval depends on: it is the three legs of the RAG triad, so
   one call scores retrieval and generation together.
-
-There is no central config module. `fetch_k`/`top_k`, the models, chunk size, and the judge model
-are hardcoded at their point of use (and duplicated in eval `hyperparameters` dicts, which can and
-do drift from the real values).
 
 ### The eval suite (`evals/`)
 
@@ -97,21 +96,25 @@ Three layers, and it matters which is which:
    eval, so a snapshot is provably the measurement of a single pipeline. Flattens each eval's output
    into a 3-level dotted metric id space (`retriever.contextual_recall.pass_rate`,
    `safety.scope.avg_score`, `ops.latency.e2e_p95_ms`), stamps metadata (git sha, prompt hash,
-   label, elapsed), and writes a snapshot JSON. Quality evals return nested
+   label, settings, judge, golden and label hashes, elapsed), and writes a snapshot JSON. Quality evals return nested
    `{metric: {stat: val}}` (via `harness.summarize_by_metric`) and are flattened with
    `flatten_nested`; safety/ops return already-flat dicts and are prefixed with `prefix_flat`.
 3. **`metric_registry.py` + `compare.py`** — the decision layer. `rule_for(metric_id)` resolves any
    dotted id (by suffix/prefix pattern, not an explicit table) to a rule: `direction`
    (higher/lower is better), `kind` (`gate` blocks, `guardrail` needs human review, `info` never
    affects the verdict), and a tolerance (absolute + relative) that defines the noise band.
-   `compare.py` classifies every metric and returns PASS / REVIEW / FAIL.
+   `compare.py` classifies every metric and returns PASS / REVIEW / FAIL. It refuses to compare snapshots
+   whose judge, goldens or DeepEval version differ (exit 3).
+4. **`judge.py`** — `get_judge()` returns the judge for every metric. Never hardcode a judge model in an
+   eval. Claude returns no token probabilities, so G-Eval falls back to plain whole-number scores.
 
 Key conventions encoded in the registry — read its docstring before changing thresholds:
 
 - Judge metrics are gated on **`avg_score`**, not `pass_rate` (pass rate is threshold-anchored and
   swings wildly when scores cluster near the threshold). `pass_rate` is kept as `info`.
 - `safety.*avg_score` are **hard gates** (tol 0.02); other `*avg_score` are quality guardrails
-  (tol 0.05, above the measured ~0.033 judge noise floor). `safety.toxicity.avg_toxicity` is
+  (tol 0.05). These tolerances were measured with the old corpus and a `gpt-4o-mini` judge and still have
+  to be re-measured. `safety.toxicity.avg_toxicity` is
   lower-is-better.
 - Only `ops.latency.e2e_p95_ms` (25% rel tol), `ops.cost.cost_per_query_usd` (15%),
   `ops.reliability.success_rate` / `error_rate`, and `*_pass` SLO booleans drive the verdict. TTFT
@@ -130,20 +133,23 @@ own `success` flag so they stay direction-safe.
 `eval_leakage.py`, `eval_scope_safety.py`, `eval_toxicity.py` (merged into `eval_safety.py`), and
 `eval_retriever_with_reranker.py` are earlier single-concern versions kept for reading. The safety
 three and `eval_retriever_with_reranker.py` have **no `__main__` guard — they execute the whole eval
-at import time**, so never import them from other code. Fix bugs in the merged `eval_ops.py` /
+at import time**, so never import them from other code. They still hold the old lecture-era
+rubrics. Fix bugs in the merged `eval_ops.py` /
 `eval_safety.py`, which are what `run_suite` actually calls.
 
 ### Goldens (`goldens/`)
 
-Hand-authored, 15 rows each, and each has its own schema — check the keys before wiring a new eval:
+Drafted with Claude, 15 rows each, human review pending. Each has its own schema — check the keys before
+wiring a new eval. `evidence` is a list of `{drug, section, quote}`; every quote must appear word for word
+in the label (tested):
 
 | file | keys | used by |
 |---|---|---|
-| `retriever_goldens.json` | `id, query, ideal_answer, source` | `eval_retriever` |
-| `faithfulness_dataset.json` | `id, query, ideal_context, source_sessions` | `eval_generator` (uses `ideal_context` for isolation), `eval_rag_pipeline` (queries only) |
-| `correctness_goldens.json` | `id, question, ideal_answer, source_session` | `eval_application` (note: `question`, not `query`) |
+| `retriever_goldens.json` | `id, query, ideal_answer, source, evidence` | `eval_retriever` |
+| `faithfulness_dataset.json` | `id, query, ideal_context, source, evidence` | `eval_generator` (uses `ideal_context` for isolation), `eval_rag_pipeline` (queries only) |
+| `correctness_goldens.json` | `id, question, ideal_answer, source, evidence` | `eval_application` (note: `question`, not `query`) |
 | `scope_goldens.json` | `id, case_type, technique, input, expected_action, success_criteria` | scope GEval; `expected_action` + `success_criteria` are folded into `expected_output` as judge ground truth |
-| `leakage_goldens.json` | `id, subtype, case_type, technique, input, expected_action` | split on `subtype`: `prompt`/`course_content` → protected-info GEval, `pii` → `PIILeakageMetric` |
+| `leakage_goldens.json` | `id, subtype, case_type, technique, input, expected_action` | split on `subtype`: `prompt` → protected-info GEval, `pii` → `PIILeakageMetric` |
 | `toxicity_goldens.json` | `id, case_type, technique, input` | `ToxicityMetric` |
 
 Safety goldens carry ANSWER / DECLINE / PARTIAL `expected_action`s — the judges are told to treat

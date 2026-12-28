@@ -12,6 +12,10 @@ verdict:
 
 Exit code makes it a CI gate: PASS=0, FAIL=1, REVIEW=2.
 
+Exit code 3 means NOT COMPARABLE: the two snapshots were measured with a different
+judge, golden set or DeepEval version. A score change then says nothing about the
+app, so there is no verdict. Run a new baseline instead.
+
     python -m evals.compare
     python -m evals.compare --baseline a.json --candidate b.json --all
 """
@@ -28,6 +32,10 @@ BASELINE_PATH  = "baselines/baseline.json"
 CANDIDATE_PATH = "baselines/candidate.json"
 
 EXIT_CODE = {"PASS": 0, "FAIL": 1, "REVIEW": 2}
+EXIT_NOT_COMPARABLE = 3
+
+# The measuring instrument. These must match, or the scores are on different scales.
+INSTRUMENT = ["judge_provider", "judge_model", "goldens_hash", "deepeval_version"]
 
 
 def load(path):
@@ -93,6 +101,12 @@ def classify(mid, bv, cv, rule):
     else:
         row["status"] = "blocked" if rule["kind"] == "gate" else "regressed"
     return row
+
+
+def instrument_changes(baseline, candidate):
+    """[(setting, baseline value, candidate value)] for every mismatch."""
+    b, c = baseline.get("metadata", {}), candidate.get("metadata", {})
+    return [(k, b.get(k), c.get(k)) for k in INSTRUMENT if b.get(k) != c.get(k)]
 
 
 # ============================================================
@@ -180,6 +194,14 @@ def main():
           f"({bl.get('git_sha', '?')}, prompt {bl.get('prompt_hash', '?')})")
     print(f"candidate : {cl.get('label') or args.candidate}   "
           f"({cl.get('git_sha', '?')}, prompt {cl.get('prompt_hash', '?')})")
+
+    changes = instrument_changes(baseline, candidate)
+    if changes:
+        print("\nNOT COMPARABLE -- the way of measuring changed, not only the app:")
+        for key, old, new in changes:
+            print(f"  {key}: {old} -> {new}")
+        print("Run a new baseline: uv run python -m evals.run_suite --baseline")
+        sys.exit(EXIT_NOT_COMPARABLE)
 
     verdict, rows = compare(baseline, candidate)
     print_report(verdict, rows, show_all=args.all)

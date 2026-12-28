@@ -44,6 +44,8 @@ This file is meant to be EDITED. rule_for(metric_id) resolves any id to its rule
 # Judge metrics -- gated on AVERAGE SCORE (0-1 scale).
 # Tolerances set from a measured noise floor: two runs of the IDENTICAL pipeline
 # moved score metrics by up to ~0.033 (mean 0.011) and e2e p95 latency by ~20%.
+# !! MEASURED WITH gpt-4o-mini AS JUDGE, on the earlier lecture corpus. Re-measure these
+# for the current judge and corpus before you trust a verdict (README: "Noise floor").
 # So safety gates stay tight (their noise was ~0.002, near zero), but the quality
 # guardrail sits at 0.05 (above the 0.033 score noise) and latency at 25% (above
 # the 20% latency noise) -- otherwise judge/measurement variance flags as regression.

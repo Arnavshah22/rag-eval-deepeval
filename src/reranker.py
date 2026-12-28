@@ -1,4 +1,5 @@
 from sentence_transformers import CrossEncoder
+from src import config
 from src.retriever import load_store
 
 # small, fast, CPU-friendly reranker. Downloads once (~80MB) on first run.
@@ -6,7 +7,7 @@ CROSS_ENCODER = "cross-encoder/ms-marco-MiniLM-L-6-v2"
 
 
 class RerankingRetriever:
-    def __init__(self, fetch_k=10, top_k=5):
+    def __init__(self, fetch_k=config.FETCH_K, top_k=config.TOP_K):
         self.store = load_store()
         self.reranker = CrossEncoder(CROSS_ENCODER)
         self.fetch_k = fetch_k   # how many the bi-encoder brings back (over-retrieve)

@@ -18,11 +18,11 @@ if str(ROOT) not in sys.path:
 
 import streamlit as st
 
+from src import config
+from src.generator import ABSTENTION
 from src.rag_pipeline import RagPipeline
 
-ABSTENTION = "I don't have enough information in the course material to answer that."
-
-st.set_page_config(page_title="LLM Evals TA", page_icon="🎓", layout="centered")
+st.set_page_config(page_title="Drug Label Q&A", page_icon="💊", layout="centered")
 
 
 # the pipeline loads the vector store + downloads/loads the cross-encoder, so
@@ -38,14 +38,14 @@ with st.sidebar:
         "fetch_k — candidates from the vector store",
         min_value=5,
         max_value=30,
-        value=10,
+        value=config.FETCH_K,
         help="How many chunks the bi-encoder over-retrieves before reranking.",
     )
     top_k = st.slider(
         "top_k — chunks kept after reranking",
         min_value=1,
-        max_value=10,
-        value=5,
+        max_value=config.FETCH_K,
+        value=config.TOP_K,
         help="How many chunks the cross-encoder keeps and feeds to the generator.",
     )
     if top_k > fetch_k:
@@ -59,13 +59,17 @@ with st.sidebar:
 
     st.divider()
     st.caption(
-        "Answers are grounded only in the course transcripts. If the material "
-        "doesn't cover it, the assistant abstains."
+        "Answers come only from 10 FDA drug labels (openFDA, public domain). "
+        "If the labels don't cover it, the assistant says so."
     )
 
 
-st.title("🎓 LLM Evals — Course TA")
-st.caption("Ask anything about the course transcripts. Answers come only from the material.")
+st.title("💊 Drug Label Q&A")
+st.caption("Ask what an official US drug label says. Answers come only from the label text.")
+st.warning(
+    "Demo project, not medical advice. Ask a doctor or pharmacist about your own treatment. "
+    "In an emergency, contact your local emergency services."
+)
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -92,7 +96,7 @@ for message in st.session_state.messages:
             render_context(message["context"], message.get("latency"))
 
 
-query = st.chat_input("e.g. What is the difference between online and offline eval?")
+query = st.chat_input("e.g. Who should not take warfarin?")
 
 if query:
     st.session_state.messages.append({"role": "user", "content": query})
@@ -113,7 +117,7 @@ if query:
             answer, context = result["answer"], result["context"]
             st.markdown(answer)
             if answer.strip() == ABSTENTION:
-                st.info("The assistant abstained — this isn't covered in the transcripts.")
+                st.info("The assistant abstained — this isn't covered in the labels.")
             if show_context:
                 render_context(context, latency)
 

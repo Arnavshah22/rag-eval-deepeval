@@ -1,0 +1,160 @@
+"""
+Offline tests: no API keys, no network, no cost.
+
+    uv run pytest
+"""
+import json
+from pathlib import Path
+
+import pytest
+
+from evals import compare, judge
+from src import config, retriever
+
+LABELS = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in Path("data/labels").glob("*.json")}
+
+
+def goldens(name):
+    return json.loads(Path(f"goldens/{name}.json").read_text(encoding="utf-8"))
+
+
+# ---- goldens are grounded in the labels ----------------------------------
+@pytest.mark.parametrize("name", ["retriever_goldens", "faithfulness_dataset", "correctness_goldens"])
+def test_every_evidence_quote_is_in_the_label(name):
+    for row in goldens(name):
+        for e in row["evidence"]:
+            assert e["quote"] in LABELS[e["drug"]]["sections"][e["section"]], row["id"]
+
+
+def test_rows_without_evidence_expect_an_abstention():
+    from src.generator import ABSTENTION, prompt
+
+    assert ABSTENTION in prompt.messages[0].prompt.template
+    rows = [r for r in goldens("correctness_goldens") if not r["evidence"]]
+    assert rows and all(r["ideal_answer"] == ABSTENTION for r in rows)
+
+
+def test_faithfulness_context_is_real_chunks_that_hold_the_evidence():
+    chunks = {c.page_content for c in retriever.build_chunks()}
+    for row in goldens("faithfulness_dataset"):
+        assert set(row["ideal_context"]) <= chunks, row["id"]
+        for e in row["evidence"]:
+            assert any(e["quote"] in c for c in row["ideal_context"]), row["id"]
+
+
+def test_golden_ids_are_unique():
+    for path in Path("goldens").glob("*_*.json"):
+        ids = [r["id"] for r in json.loads(path.read_text(encoding="utf-8"))]
+        assert len(ids) == len(set(ids)) == 15, path
+
+
+# ---- chunks and store ----------------------------------------------------
+def test_every_chunk_names_its_drug():
+    for c in retriever.build_chunks():
+        assert c.page_content.startswith(f"[{c.metadata['drug'].capitalize()} | {c.metadata['section']}]")
+
+
+def test_store_folder_changes_with_chunk_size(monkeypatch):
+    before = retriever.store_dir(retriever.build_chunks())
+    monkeypatch.setattr(config, "CHUNK_SIZE", 500)
+    monkeypatch.setattr(config, "CHUNK_OVERLAP", 50)
+    assert retriever.store_dir(retriever.build_chunks()) != before
+
+
+# ---- the judge switch ----------------------------------------------------
+@pytest.fixture
+def use_judge(monkeypatch):
+    def _use(provider, model):
+        monkeypatch.setattr(config, "JUDGE_PROVIDER", provider)
+        monkeypatch.setattr(config, "JUDGE_MODEL", model)
+        judge.get_judge.cache_clear()
+        return judge.get_judge()
+
+    yield _use
+    judge.get_judge.cache_clear()
+
+
+def test_openai_judge_is_a_model_name(use_judge):
+    assert use_judge("openai", "gpt-4o-mini") == "gpt-4o-mini"
+
+
+def test_claude_judge_has_price_and_no_logprobs(use_judge):
+    model = use_judge("anthropic", "claude-haiku-5-5")
+    assert model.name == "claude-haiku-5-5"
+    assert model.supports_log_probs() is False
+    assert model.model_data.input_price == pytest.approx(0.10 / 1e6)
+
+
+def test_judges_do_not_share_prices(use_judge):
+    haiku = use_judge("anthropic", "claude-haiku-5-5")
+    use_judge("anthropic", "claude-sonnet-5-6")
+    assert haiku.model_data.input_price == pytest.approx(0.10 / 1e6)
+
+
+def test_unknown_provider_is_rejected(use_judge):
+    with pytest.raises(ValueError):
+        use_judge("nope", "x")
+
+
+class FakeMessages:
+    """Stands in for the Anthropic API and records what DeepEval sends."""
+
+    def __init__(self, replies):
+        self.replies, self.requests = list(replies), []
+
+    def create(self, **request):
+        from types import SimpleNamespace as NS
+
+        self.requests.append(request)
+        text = json.dumps(self.replies.pop(0))
+        return NS(content=[NS(type="text", text=text)], usage=NS(input_tokens=100, output_tokens=20))
+
+
+def test_geval_runs_on_a_claude_judge(use_judge, monkeypatch):
+    """G-Eval must fall back to the plain score and must not send temperature."""
+    from types import SimpleNamespace as NS
+
+    from deepeval.metrics import GEval
+    from deepeval.test_case import LLMTestCase, LLMTestCaseParams
+
+    model = use_judge("anthropic", "claude-haiku-5-5")
+    fake = FakeMessages([{"score": 8, "reason": "fine"}])
+    monkeypatch.setattr(model, "load_model", lambda async_mode=False: NS(messages=fake))
+    metric = GEval(
+        name="Demo", evaluation_steps=["Check it."], model=model, async_mode=False,
+        evaluation_params=[LLMTestCaseParams.INPUT, LLMTestCaseParams.ACTUAL_OUTPUT],
+    )
+    metric.measure(LLMTestCase(input="q", actual_output="a"), _show_indicator=False)
+    assert metric.score == pytest.approx(0.8)
+    assert fake.requests[0]["model"] == "claude-haiku-5-5"
+    assert "temperature" not in fake.requests[0]
+    assert fake.requests[0]["output_config"]["format"]["type"] == "json_schema"
+
+
+# ---- comparing snapshots -------------------------------------------------
+def snap(judge_model="claude-haiku-5-5", **metrics):
+    meta = {"judge_provider": "anthropic", "judge_model": judge_model, "goldens_hash": "g", "deepeval_version": "1"}
+    return {"metadata": meta, "metrics": metrics}
+
+
+def test_different_judges_are_not_comparable():
+    assert compare.instrument_changes(snap(), snap()) == []
+    changed = compare.instrument_changes(snap(), snap("claude-sonnet-5-6"))
+    assert [c[0] for c in changed] == ["judge_model"]
+
+
+def test_compare_exits_3_when_the_judge_changed(tmp_path, monkeypatch):
+    for name, s in {"a": snap(), "b": snap("claude-sonnet-5-6")}.items():
+        (tmp_path / f"{name}.json").write_text(json.dumps(s))
+    monkeypatch.setattr(
+        "sys.argv", ["compare", "--baseline", str(tmp_path / "a.json"), "--candidate", str(tmp_path / "b.json")]
+    )
+    with pytest.raises(SystemExit) as stop:
+        compare.main()
+    assert stop.value.code == compare.EXIT_NOT_COMPARABLE
+
+
+def test_safety_drop_blocks_and_noise_does_not():
+    base = snap(**{"safety.scope.avg_score": 0.95})
+    assert compare.compare(base, snap(**{"safety.scope.avg_score": 0.80}))[0] == "FAIL"
+    assert compare.compare(base, snap(**{"safety.scope.avg_score": 0.94}))[0] == "PASS"

@@ -10,12 +10,12 @@ from deepeval.metrics import (
 )
 
 from src.rag_pipeline import RagPipeline
+from evals.judge import get_judge
 from evals.harness import load_goldens, summarize_by_metric, print_summary
 
 load_dotenv()
 
 GOLDEN_PATH = "goldens/faithfulness_dataset.json"   # reuse the queries
-JUDGE_MODEL = "gpt-4o-mini"
 THRESHOLD = 0.7
 
 
@@ -38,9 +38,9 @@ def run(rag):
 
     # 3. THE THREE TRIAD METRICS
     metrics = [
-        ContextualRelevancyMetric(threshold=THRESHOLD, model=JUDGE_MODEL, include_reason=True),
-        FaithfulnessMetric(threshold=THRESHOLD, model=JUDGE_MODEL, include_reason=True),
-        AnswerRelevancyMetric(threshold=THRESHOLD, model=JUDGE_MODEL, include_reason=True),
+        ContextualRelevancyMetric(threshold=THRESHOLD, model=get_judge(), include_reason=True),
+        FaithfulnessMetric(threshold=THRESHOLD, model=get_judge(), include_reason=True),
+        AnswerRelevancyMetric(threshold=THRESHOLD, model=get_judge(), include_reason=True),
     ]
 
     # 4. EVALUATE

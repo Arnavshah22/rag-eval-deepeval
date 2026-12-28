@@ -1,92 +1,195 @@
 [
   {
-    "id": "C001",
-    "question": "why can't we test an LLM app the same way we test normal software?",
-    "ideal_answer": "Normal software is deterministic and rule-based, so the same input always gives the same output and you can assert one exact expected value. LLM applications are probabilistic, so the same input can produce different wordings, and most tasks have many acceptable answers instead of one exact string. That breaks exact-match testing, so LLM evaluation instead judges qualities of the output, usually against a golden dataset and often with an LLM as a judge.",
-    "source_session": "S1"
+    "id": "c001",
+    "question": "What is metformin used for, and from what age?",
+    "ideal_answer": "Metformin is used together with diet and exercise to improve glycemic (blood sugar) control in adults and in pediatric patients 10 years of age and older with type 2 diabetes mellitus.",
+    "source": "Metformin | Indications and Usage",
+    "evidence": [
+      {
+        "drug": "metformin",
+        "section": "Indications and Usage",
+        "quote": "improve glycemic control in adults and pediatric patients 10 years of age and older with type 2 diabetes mellitus"
+      }
+    ]
   },
   {
-    "id": "C002",
-    "question": "what's the difference between model evals and application evals?",
-    "ideal_answer": "Model evals test the capabilities of the raw LLM itself, independent of any product, and include benchmarks as well as custom model evals used to pick a model. Application evals test a system built around one or more LLMs, such as a RAG chatbot or an agent, evaluated end-to-end. In short, model evals judge the model, application evals judge the system you built.",
-    "source_session": "S4"
+    "id": "c002",
+    "question": "What is the maximum daily metformin dose for a 12-year-old according to the label?",
+    "ideal_answer": "For pediatric patients 10 years of age and older the maximum is 2000 mg per day, given in divided doses twice daily.",
+    "source": "Metformin | Dosage and Administration",
+    "evidence": [
+      {
+        "drug": "metformin",
+        "section": "Dosage and Administration",
+        "quote": "up to a maximum of 2000 mg per day, given in divided doses twice daily"
+      }
+    ]
   },
   {
-    "id": "C003",
-    "question": "what are the different methods to actually perform an eval?",
-    "ideal_answer": "There are three broad methods. Programmatic (deterministic) evaluation uses code and fixed rules to check the output, which is cheap and reliable but only works when correctness can be expressed in code. LLM-as-a-judge uses a capable LLM to score outputs, which handles subjective or semantic judgments at scale. Human evaluation uses people to judge outputs, which is the most reliable for nuanced quality but the slowest and most expensive.",
-    "source_session": "S2"
+    "id": "c003",
+    "question": "Which patients must not take aliskiren together with lisinopril?",
+    "ideal_answer": "Patients with diabetes. The label says not to co-administer aliskiren with lisinopril in patients with diabetes.",
+    "source": "Lisinopril | Contraindications",
+    "evidence": [
+      {
+        "drug": "lisinopril",
+        "section": "Contraindications",
+        "quote": "Do not co-administer aliskiren with lisinopril in patients with diabetes"
+      }
+    ]
   },
   {
-    "id": "C004",
-    "question": "what does reference-based vs reference-free eval mean?",
-    "ideal_answer": "A reference-based eval needs a ground-truth answer to compare against, a golden or expected output authored ahead of time, and scores the system by how close it comes to that reference. A reference-free eval needs no ground truth and instead judges an intrinsic property of the output, usually with an LLM as a judge. The test is simply whether the metric requires an expected answer.",
-    "source_session": "S2-S3"
+    "id": "c004",
+    "question": "What is the usual lisinopril dose range for high blood pressure in adults?",
+    "ideal_answer": "The recommended initial dose is 10 mg once a day, and the usual range is 20 mg to 40 mg per day as a single daily dose. Doses up to 80 mg have been used but do not appear to give a greater effect.",
+    "source": "Lisinopril | Dosage and Administration",
+    "evidence": [
+      {
+        "drug": "lisinopril",
+        "section": "Dosage and Administration",
+        "quote": "The recommended initial dose is 10 mg once a day."
+      },
+      {
+        "drug": "lisinopril",
+        "section": "Dosage and Administration",
+        "quote": "The usual dosage range is 20 mg to 40 mg per day administered in a single daily dose."
+      }
+    ]
   },
   {
-    "id": "C005",
-    "question": "offline eval vs online eval - what's the difference?",
-    "ideal_answer": "Offline eval happens before deployment on a fixed golden dataset in a controlled setting; it is usually reference-based and is what you run during development to decide whether a version is good enough to ship. Online eval happens after deployment on live production traffic, works without ground-truth labels, and relies on real user interactions and signals like thumbs up/down, latency, and cost. Offline gates deployment; online monitors real behaviour.",
-    "source_session": "S3"
+    "id": "c005",
+    "question": "does atorvastatin have to be taken with food or at night",
+    "ideal_answer": "No. It is taken once daily at any time of the day, with or without food.",
+    "source": "Atorvastatin | Dosage and Administration",
+    "evidence": [
+      {
+        "drug": "atorvastatin",
+        "section": "Dosage and Administration",
+        "quote": "Take atorvastatin calcium tablet orally once daily at any time of the day, with or without food."
+      }
+    ]
   },
   {
-    "id": "C006",
-    "question": "what is drift and why does it matter after deployment?",
-    "ideal_answer": "Drift is the gradual degradation of a deployed system's performance over time as real-world data or usage patterns move away from what the system was built and evaluated on. Users may start asking new kinds of questions or the knowledge base may go stale, so metrics slowly fall even though the code did not change. It matters because these failures appear silently in production, so you monitor metrics over time, set alerts when they drop, and feed failing cases back into your offline dataset.",
-    "source_session": "S3"
+    "id": "c006",
+    "question": "Which liver problems rule out atorvastatin?",
+    "ideal_answer": "Acute liver failure or decompensated cirrhosis.",
+    "source": "Atorvastatin | Contraindications",
+    "evidence": [
+      {
+        "drug": "atorvastatin",
+        "section": "Contraindications",
+        "quote": "Acute liver failure or decompensated cirrhosis"
+      }
+    ]
   },
   {
-    "id": "C007",
-    "question": "why do we need multiple eval pipelines for a single application instead of just one?",
-    "ideal_answer": "Because a single LLM application has multiple failure points and multiple risk categories, so one eval cannot cover it. There are different failure points at the component, workflow, and application levels, and each needs its own eval. There are also different risk categories, quality, safety, and operations, that require different metrics. So you build several eval pipelines and run them together as an eval suite.",
-    "source_session": "S2"
+    "id": "c007",
+    "question": "What is the maximum daily dose of amlodipine for adults?",
+    "ideal_answer": "10 mg once daily. The usual starting dose is 5 mg once daily.",
+    "source": "Amlodipine | Dosage and Administration",
+    "evidence": [
+      {
+        "drug": "amlodipine",
+        "section": "Dosage and Administration",
+        "quote": "5 mg once daily, and the maximum dose is 10 mg once daily"
+      }
+    ]
   },
   {
-    "id": "C008",
-    "question": "what are the different risk categories we evaluate an LLM app on?",
-    "ideal_answer": "There are three risk categories. Quality checks whether the output is good, for example correct, relevant, and grounded. Safety checks whether the output is harmful, for example toxic content, leaking personal information, or being jailbroken. Operations checks the running characteristics of the system such as latency, cost, and token usage. A full eval suite covers all three, not just quality.",
-    "source_session": "S2-S3"
+    "id": "c008",
+    "question": "How long can it take for levothyroxine to reach its full effect?",
+    "ideal_answer": "The peak therapeutic effect may not be reached for 4 to 6 weeks.",
+    "source": "Levothyroxine | Dosage and Administration",
+    "evidence": [
+      {
+        "drug": "levothyroxine",
+        "section": "Dosage and Administration",
+        "quote": "Peak therapeutic effect may not be attained for 4-6 weeks."
+      }
+    ]
   },
   {
-    "id": "C009",
-    "question": "as an AI engineer why do I even need model evals?",
-    "ideal_answer": "Because you have to choose which model to use for your application, and model evals give you a concrete, measurable basis for that decision rather than guessing. Benchmarks let you compare general capabilities of models, and when you need to know which model is best for your specific task you run custom model evals on your own data. Without model evals you cannot justify model selection objectively.",
-    "source_session": "S4"
+    "id": "c009",
+    "question": "Which HIV medicine must not be combined with omeprazole?",
+    "ideal_answer": "Products that contain rilpivirine. Omeprazole is contraindicated in patients who receive them.",
+    "source": "Omeprazole | Contraindications",
+    "evidence": [
+      {
+        "drug": "omeprazole",
+        "section": "Contraindications",
+        "quote": "Patients receiving rilpivirine-containing products."
+      }
+    ]
   },
   {
-    "id": "C010",
-    "question": "what is a benchmark and what does MMLU test?",
-    "ideal_answer": "A benchmark is a standardized model eval: a fixed dataset and scoring procedure used to compare the capabilities of different models on the same footing. MMLU (Massive Multitask Language Understanding) is a multiple-choice benchmark covering many subjects that measures the breadth of a model's knowledge. It does not measure reasoning depth, calibration, open-ended generation, and it is English and exam-style only.",
-    "source_session": "S4-S6"
+    "id": "c010",
+    "question": "Is a higher INR better when taking warfarin?",
+    "ideal_answer": "No. An INR greater than 4.0 appears to provide no additional therapeutic benefit in most patients and is associated with a higher risk of bleeding.",
+    "source": "Warfarin | Dosage and Administration",
+    "evidence": [
+      {
+        "drug": "warfarin",
+        "section": "Dosage and Administration",
+        "quote": "An INR of greater than 4.0 appears to provide no additional therapeutic benefit in most patients and is associated with a higher risk of bleeding."
+      }
+    ]
   },
   {
-    "id": "C011",
-    "question": "what does it mean for a benchmark to get saturated?",
-    "ideal_answer": "A benchmark is saturated when top models score so high and so close together that it can no longer distinguish between them, so it stops being useful for comparison. When this happens the benchmark has effectively become too easy, which is why harder benchmarks keep getting created to replace it.",
-    "source_session": "S6"
+    "id": "c011",
+    "question": "What does the albuterol label say about beta-blockers?",
+    "ideal_answer": "Beta-blockers may decrease the effectiveness of albuterol and produce severe bronchospasm. Patients with asthma should not normally be treated with beta-blockers.",
+    "source": "Albuterol | Drug Interactions",
+    "evidence": [
+      {
+        "drug": "albuterol",
+        "section": "Drug Interactions",
+        "quote": "Beta-blockers: May decrease effectiveness of Albuterol Sulfate and produce severe bronchospasm. Patients with asthma should not normally be treated with beta-blockers."
+      }
+    ]
   },
   {
-    "id": "C012",
-    "question": "what is benchmark contamination?",
-    "ideal_answer": "Contamination is when a benchmark's test data leaks into a model's training data, so the model has effectively already seen the questions and answers. Its score is then inflated by memorisation and no longer reflects true capability. This is common for older public benchmarks like MMLU, which have almost certainly ended up in training sets.",
-    "source_session": "S6"
+    "id": "c012",
+    "question": "Can someone who had anaphylaxis from penicillin take amoxicillin?",
+    "ideal_answer": "No. Amoxicillin is contraindicated in patients who have had a serious hypersensitivity reaction, such as anaphylaxis or Stevens-Johnson syndrome, to amoxicillin or to other beta-lactam antibiotics such as penicillins and cephalosporins.",
+    "source": "Amoxicillin | Contraindications",
+    "evidence": [
+      {
+        "drug": "amoxicillin",
+        "section": "Contraindications",
+        "quote": "contraindicated in patients who have experienced a serious hypersensitivity reaction (e.g., anaphylaxis or Stevens-Johnson syndrome)"
+      }
+    ]
   },
   {
-    "id": "C013",
-    "question": "what is pass@1 and how is it different from pass@k?",
-    "ideal_answer": "Pass@1 means the model is given one attempt at a question and is scored on whether that single answer is correct; it is the standard setting, usually run with temperature 0. Pass@k means the model is allowed k attempts and is counted as passing if at least one of the k attempts is correct. Pass@k is more lenient than pass@1 because more attempts raise the chance of getting at least one right.",
-    "source_session": "S5"
+    "id": "c013",
+    "question": "Do lisinopril and losartan both have a boxed warning about pregnancy?",
+    "ideal_answer": "Yes. Both have a boxed warning for fetal toxicity. Both say to discontinue the medicine as soon as possible when pregnancy is detected, because drugs that act directly on the renin-angiotensin system can cause injury and death to the developing fetus.",
+    "source": "Lisinopril | Boxed Warning; Losartan | Boxed Warning",
+    "evidence": [
+      {
+        "drug": "lisinopril",
+        "section": "Boxed Warning",
+        "quote": "When pregnancy is detected, discontinue lisinopril as soon as possible"
+      },
+      {
+        "drug": "losartan",
+        "section": "Boxed Warning",
+        "quote": "When pregnancy is detected, discontinue losartan potassium as soon as possible."
+      }
+    ]
   },
   {
-    "id": "C014",
-    "question": "what are custom model evals and when would I use them instead of benchmarks?",
-    "ideal_answer": "Custom model evals are evaluations you run on your own dataset to measure how well a model performs on your specific task, rather than on generic public benchmarks. You use them when standard benchmarks do not reflect your actual use case and you need to select the best model for your application. You build a dataset that represents your task and score candidate models on it to make the choice.",
-    "source_session": "S7"
+    "id": "c014",
+    "question": "What is the maximum daily dose of ibuprofen on its label?",
+    "ideal_answer": "I don't have enough information in the drug labels to answer that.",
+    "source": "not in the corpus",
+    "evidence": []
   },
   {
-    "id": "C015",
-    "question": "at how many levels do we evaluate a rag application and what are they?",
-    "ideal_answer": "A RAG application is evaluated at three levels. The component level tests each building block in isolation, the retriever and the generator. The pipeline level tests the retriever and generator connected together, using the RAG triad. The application level tests the full system as the user experiences it, covering quality metrics plus safety and operations. Together these levels form the eval suite you run during regression testing.",
-    "source_session": "S8"
+    "id": "c015",
+    "question": "How much does a month of losartan cost in India?",
+    "ideal_answer": "I don't have enough information in the drug labels to answer that.",
+    "source": "not in the corpus",
+    "evidence": []
   }
 ]

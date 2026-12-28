@@ -20,12 +20,12 @@ from deepeval.test_case import LLMTestCase
 from deepeval.metrics import FaithfulnessMetric, AnswerRelevancyMetric
 
 from src.generator import generate   # your generator: generate(query, context) -> answer
+from evals.judge import get_judge
 from evals.harness import load_goldens, summarize_by_metric, print_summary
 
 load_dotenv()
 
 GOLDEN_PATH = "goldens/faithfulness_dataset.json"
-JUDGE_MODEL = "gpt-4o-mini"
 THRESHOLD = 0.7
 
 
@@ -52,12 +52,12 @@ def run():
     metrics = [
         FaithfulnessMetric(
             threshold=THRESHOLD,
-            model=JUDGE_MODEL,
+            model=get_judge(),
             include_reason=True,   # prints WHY each score --- shows which claims were unsupported
         ),
         AnswerRelevancyMetric(
             threshold=THRESHOLD,
-            model=JUDGE_MODEL,
+            model=get_judge(),
             include_reason=True,
         ),
     ]

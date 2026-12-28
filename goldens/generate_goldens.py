@@ -1,25 +1,17 @@
-import os, re, glob, json, random
-from dotenv import load_dotenv
+"""
+Draft extra golden questions with the DeepEval Synthesizer. These are DRAFTS: check
+every one against the label before you copy it into a golden set.
+
+    uv run python -m goldens.generate_goldens
+"""
+import json, random
+
 from deepeval.synthesizer import Synthesizer
-from langchain_text_splitters.character import RecursiveCharacterTextSplitter
 
-load_dotenv()
-
-
-# --- reuse your own VTT cleaning + chunking (same as the retriever) ---
-def load_chunks():
-    texts = []
-    for path in glob.glob("data/*.vtt"):
-        with open(path) as f:
-            lines = [ln.strip() for ln in f
-                     if ln.strip() and ln.strip() != "WEBVTT" and "-->" not in ln]
-        texts.append(" ".join(lines))
-    splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=150)
-    return splitter.split_text("\n\n".join(texts))
-
+from src.retriever import build_chunks
 
 # --- generate ---
-chunks = load_chunks()
+chunks = [c.page_content for c in build_chunks()]
 sample = random.sample(chunks, min(15, len(chunks)))     # ~12 chunks -> keep the set small
 contexts = [[c] for c in sample]                          # each context = one chunk
 
@@ -38,11 +30,11 @@ for i, g in enumerate(goldens, 1):
         "id": f"g{i:03d}",
         "query": g.input,
         "ideal_answer": g.expected_output,
-        "source": "TODO-verify",        # Synthesizer won't know the session -- you fill this
+        "source": g.context[0].split("\n")[0],   # the [Drug | Section] tag
     })
 
-with open("goldens/retriever_deepeval_goldens.json", "w") as f:
+with open("goldens/drafts.json", "w") as f:
     json.dump(rows, f, indent=2, ensure_ascii=False)
 
-print(f"wrote {len(rows)} DRAFT goldens -> goldens/component_goldens_draft.json")
+print(f"wrote {len(rows)} DRAFT goldens -> goldens/drafts.json")
 print("!! REVIEW EVERY ONE before using: check grounding, trim padding, fix leading questions.")

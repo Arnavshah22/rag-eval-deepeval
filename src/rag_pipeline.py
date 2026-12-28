@@ -1,9 +1,10 @@
+from src import config
 from src.reranker import RerankingRetriever
 from src.generator import generate
 
 
 class RagPipeline:
-    def __init__(self, fetch_k=10, top_k=5):
+    def __init__(self, fetch_k=config.FETCH_K, top_k=config.TOP_K):
         # one retriever instance — loads the store + reranker model once
         self.retriever = RerankingRetriever(fetch_k=fetch_k, top_k=top_k)
 
@@ -29,7 +30,7 @@ class RagPipeline:
 if __name__ == "__main__":
     
     rag = RagPipeline()
-    result = rag.invoke("what is drift and why does it matter after deployment?")
+    result = rag.invoke("Can metformin be used in a patient with an eGFR below 30?")
     print("QUERY:  ", result["query"])
     print("ANSWER: ", result["answer"])
     print("\nCONTEXT CHUNKS:")
