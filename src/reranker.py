@@ -1,4 +1,6 @@
+from langchain_core.documents import Document
 from sentence_transformers import CrossEncoder
+
 from src import config
 from src.retriever import load_store
 
@@ -23,4 +25,8 @@ class RerankingRetriever:
 
         # 3. SORT by score, keep the best top_k
         ranked = sorted(zip(candidates, scores), key=lambda x: x[1], reverse=True)
-        return [doc for doc, _ in ranked[: self.top_k]]
+        # 4. HAND OVER the exact label text, not the text we searched
+        return [
+            Document(page_content=doc.metadata["original"], metadata=doc.metadata)
+            for doc, _ in ranked[: self.top_k]
+        ]

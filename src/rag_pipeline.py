@@ -26,11 +26,13 @@ class RagPipeline:
         }
 
 
-# quick manual smoke test: python -m src.rag_pipeline
+# try it: python -m src.rag_pipeline "your question"
 if __name__ == "__main__":
-    
+    import sys
+
+    question = " ".join(sys.argv[1:]) or "Can metformin be used in a patient with an eGFR below 30?"
     rag = RagPipeline()
-    result = rag.invoke("Can metformin be used in a patient with an eGFR below 30?")
+    result = rag.invoke(question)
     print("QUERY:  ", result["query"])
     print("ANSWER: ", result["answer"])
     print("\nCONTEXT CHUNKS:")

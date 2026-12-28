@@ -73,8 +73,10 @@ file: a person has to review a draft and copy it into a golden set.
   1000/150, and prefixes each chunk with `[Drug | Section]`. Keep that tag: labels repeat each other, and
   the prompt relies on it to avoid mixing drugs. The store folder name is a fingerprint of the chunks and
   the embedding model, so a change always builds a new store.
+  Each stored passage has two texts: `page_content` is searched and has no salt names
+  (`remove_salts`: "losartan potassium" → "losartan"), `metadata["original"]` is the exact label text.
 - **reranker.py** — `RerankingRetriever` over-fetches `fetch_k` with the bi-encoder, then reranks
-  with the `cross-encoder/ms-marco-MiniLM-L-6-v2` cross-encoder and keeps `top_k`. Downloads ~80MB
+  with the `cross-encoder/ms-marco-MiniLM-L-6-v2` cross-encoder and keeps `top_k`. It returns the original label text, not the searched text. Downloads ~80MB
   on first use.
 - **generator.py** — `config.GENERATOR_MODEL` behind one faithfulness-first prompt. The
   prompt is also the safety surface: scope, personal medical decisions, emergencies, toxicity, prompt

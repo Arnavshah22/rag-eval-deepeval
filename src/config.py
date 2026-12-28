@@ -37,8 +37,11 @@ EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL") or _DEFAULT_EMBEDDING.get(EMBEDDI
 
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "1000"))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "150"))
-FETCH_K = int(os.getenv("FETCH_K", "10"))   # bi-encoder candidates
+FETCH_K = int(os.getenv("FETCH_K", "20"))   # bi-encoder candidates
 TOP_K = int(os.getenv("TOP_K", "5"))        # chunks kept after reranking
+
+# Search "losartan potassium" as "losartan" (1) or as written (0). See retriever.remove_salts.
+REMOVE_SALTS = (os.getenv("REMOVE_SALTS") or "1").strip() != "0"
 
 LABELS_DIR = "data/labels"
 
@@ -80,6 +83,7 @@ def snapshot() -> dict:
         "embedding_model": EMBEDDING_MODEL,
         "chunk_size": CHUNK_SIZE,
         "chunk_overlap": CHUNK_OVERLAP,
+        "remove_salts": REMOVE_SALTS,
         "fetch_k": FETCH_K,
         "top_k": TOP_K,
         "judge_provider": JUDGE_PROVIDER,

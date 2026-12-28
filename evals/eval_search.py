@@ -8,7 +8,7 @@ passages it returns contain those quotes, so plain code can score it. That makes
 to try many search settings first, and to pay for the full suite only for the winner.
 
 It compares:
-  text     original    what the app searches today
+  text     original    the label text as written
            no salts    "losartan potassium" is searched as "losartan". The salt is part of
                        the drug's name, so a question about potassium matches every
                        losartan passage. The model that answers still gets the full text.
@@ -20,33 +20,21 @@ It compares:
 """
 
 import json
-import re
 
 import numpy as np
 
 from src import config
 from src.embeddings import get_embeddings
 from src.reranker import CROSS_ENCODER
-from src.retriever import build_chunks
+from src.retriever import build_chunks, remove_salts
 
 GOLDENS = [
     ("goldens/retriever_goldens.json", "query"),
     ("goldens/correctness_goldens.json", "question"),
     ("goldens/faithfulness_dataset.json", "query"),
 ]
-FETCH_KS = [10, 20, 30]
-TOP_KS = [3, 5]
-
-SALT = re.compile(
-    r"\b(losartan|amlodipine|atorvastatin|levothyroxine|metformin|warfarin|albuterol)"
-    r"\s+(?:potassium|besylate|calcium|sodium|hydrochloride|sulfate)\b",
-    re.IGNORECASE,
-)
-
-
-def remove_salts(text: str) -> str:
-    return SALT.sub(r"\1", text)
-
+FETCH_KS = sorted({10, 20, 30, config.FETCH_K})
+TOP_KS = sorted({3, 5, config.TOP_K})
 
 def load_questions() -> dict[str, list[str]]:
     """{question: evidence quotes}, without repeats and without unanswerable questions."""
@@ -119,13 +107,14 @@ def main():
 
     print(f"\n{'text':<10} {'fetch_k':>7} {'top_k':>6} {'found':>8} {'complete':>9}")
     print("-" * 44)
+    app = ("no salts" if config.REMOVE_SALTS else "original", config.FETCH_K, config.TOP_K)
     for (name, fetch_k, top_k), (found, complete, _, _) in results.items():
-        now = "  <- the app today" if (name, fetch_k, top_k) == ("original", config.FETCH_K, config.TOP_K) else ""
+        now = "  <- the app today" if (name, fetch_k, top_k) == app else ""
         print(f"{name:<10} {fetch_k:>7} {top_k:>6} {found:>8.1%} {complete:>9.1%}{now}")
 
-    print("\nWHAT EACH TEXT MISSES at fetch_k=10, top_k=5")
+    print(f"\nWHAT EACH TEXT MISSES at fetch_k={config.FETCH_K}, top_k={config.TOP_K}")
     for name in ("original", "no salts"):
-        _, _, missed, ranked = results[name, 10, 5]
+        _, _, missed, ranked = results[name, app[1], app[2]]
         print(f"\n{name}: {len(missed)} question(s)")
         for q, quotes in missed.items():
             print(f"  {q}")

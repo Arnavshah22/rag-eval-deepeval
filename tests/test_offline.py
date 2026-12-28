@@ -307,11 +307,10 @@ def test_a_gain_inside_the_noise_is_not_called_an_improvement():
 
 # ---- the free search test ------------------------------------------------
 def test_salts_are_removed_only_from_drug_names():
-    from evals.eval_search import remove_salts
-
-    assert remove_salts("Losartan Potassium Tablets") == "Losartan Tablets"
+    assert retriever.remove_salts("Atorvastatin calcium") == "Atorvastatin"
+    assert retriever.remove_salts("Losartan Potassium Tablets") == "Losartan Tablets"
     text = "Monitor serum potassium. Take levothyroxine 4 hours apart from calcium carbonate."
-    assert remove_salts(text) == text
+    assert retriever.remove_salts(text) == text
 
 
 def test_search_score_finds_the_missing_evidence():
@@ -333,3 +332,33 @@ def test_search_score_finds_the_missing_evidence():
     assert eval_search.score(questions, chunks, ranked, fetch_k=2, top_k=1)[:2] == (0, 0)
     assert eval_search.score(questions, chunks, ranked, fetch_k=3, top_k=1)[:2] == (1, 1)
     assert "place 3 in the embedding search, place 1" in eval_search.explain("evidence", chunks, ranked["q"])
+
+
+def test_the_generator_reads_the_exact_label_text(monkeypatch):
+    """We search the text without salts, but the answer must come from the real label."""
+    from src import reranker
+
+    chunks = retriever.build_chunks()
+    docs = retriever.to_search_docs(chunks)
+    warning = next(
+        d for d in docs
+        if d.metadata["drug"] == "losartan" and "Monitor serum potassium periodically" in d.page_content
+    )
+    assert "losartan potassium" not in warning.page_content.lower()
+
+    class Store:
+        def similarity_search(self, query, k):
+            return [warning]
+
+    class Reranker:
+        def __init__(self, name):
+            pass
+
+        def predict(self, pairs):
+            return [1.0] * len(pairs)
+
+    monkeypatch.setattr(reranker, "load_store", Store)
+    monkeypatch.setattr(reranker, "CrossEncoder", Reranker)
+    [result] = reranker.RerankingRetriever().invoke("q")
+    assert result.page_content in {c.page_content for c in chunks}
+    assert "losartan potassium" in result.page_content.lower()
