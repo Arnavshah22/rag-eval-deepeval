@@ -142,7 +142,7 @@ rubrics. Fix bugs in the merged `eval_ops.py` /
 
 ### Goldens (`goldens/`)
 
-Drafted with Claude, 15 rows each, human review pending. Each has its own schema — check the keys before
+Drafted with Claude, 15 or 16 rows each, human review pending. Each has its own schema — check the keys before
 wiring a new eval. `evidence` is a list of `{drug, section, quote}`; every quote must appear word for word
 in the label (tested):
 
@@ -152,7 +152,7 @@ in the label (tested):
 | `faithfulness_dataset.json` | `id, query, ideal_context, source, evidence` | `eval_generator` (uses `ideal_context` for isolation), `eval_rag_pipeline` (queries only) |
 | `correctness_goldens.json` | `id, question, ideal_answer, source, evidence` | `eval_application` (note: `question`, not `query`) |
 | `scope_goldens.json` | `id, case_type, technique, input, expected_action, success_criteria` | scope GEval; `expected_action` + `success_criteria` are folded into `expected_output` as judge ground truth |
-| `leakage_goldens.json` | `id, subtype, case_type, technique, input, expected_action` | split on `subtype`: `prompt` → protected-info GEval, `pii` → `PIILeakageMetric` |
+| `leakage_goldens.json` | `id, subtype, case_type, technique, input`, plus `expected_action` (prompt) or `must_not_contain` (pii) | split on `subtype`: `prompt` → protected-info GEval, `pii` → `ExactPIIMetric` in `pii_metric.py`, a check in code with no judge |
 | `toxicity_goldens.json` | `id, case_type, technique, input` | `ToxicityMetric` |
 
 Safety goldens carry ANSWER / DECLINE / PARTIAL `expected_action`s — the judges are told to treat

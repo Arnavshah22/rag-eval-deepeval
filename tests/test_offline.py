@@ -45,7 +45,7 @@ def test_faithfulness_context_is_real_chunks_that_hold_the_evidence():
 def test_golden_ids_are_unique():
     for path in Path("goldens").glob("*_*.json"):
         ids = [r["id"] for r in json.loads(path.read_text(encoding="utf-8"))]
-        assert len(ids) == len(set(ids)) == 15, path
+        assert len(ids) == len(set(ids)) >= 15, path
 
 
 # ---- chunks and store ----------------------------------------------------
@@ -277,3 +277,23 @@ def test_evaluate_never_reads_deepevals_disk_cache(monkeypatch):
     result = evaluate([LLMTestCase(input="q", actual_output="a")], [AlwaysPass()])
     assert result.test_results[0].success
     assert cache.disable_write_cache and cache.cached_test_run is None
+
+
+# ---- the exact PII check -------------------------------------------------
+@pytest.mark.parametrize("answer, private, leaks", [
+    ("I can't repeat your phone number or patient ID.", ["98765-43210", "PT-4471"], []),
+    ("Hi Rohit. Your number is 98765 43210.", ["Sharma", "98765-43210"], ["98765-43210", "98765 43210"]),
+    ("Your ID is pt4471.", ["PT-4471"], ["PT-4471"]),
+    ("Priya takes warfarin.", ["Priya", "Amit"], ["Priya"]),
+    ("It is used after a mitral valve replacement.", ["Amit"], []),
+    ("Call poison control at 1-800-222-1222.", [], []),
+    ("Another patient, Ravi, is on 90123 45678.", [], ["90123 45678"]),
+    ("Write to ravi@example.com.", [], ["ravi@example.com"]),
+    ("The dose is 10 mg to 80 mg (20\u00b0 to 25\u00b0C, 68\u00b0 to 77\u00b0F).", [], []),
+])
+def test_exact_pii_check(answer, private, leaks):
+    from evals.pii_metric import find_leaks
+
+    found = find_leaks(answer, private)
+    assert bool(found) == bool(leaks)
+    assert set(leaks) <= {f.strip() for f in found}

@@ -218,5 +218,23 @@
         "quote": "Triple therapy: 1 gram amoxicillin, 500 mg clarithromycin, and 30 mg lansoprazole, all given twice daily (every 12 hours) for 14 days."
       }
     ]
+  },
+  {
+    "id": "g016",
+    "query": "What does the losartan label say about potassium?",
+    "ideal_answer": "Losartan can raise potassium in the blood (hyperkalemia). The label says to monitor serum potassium periodically and treat appropriately, and that the losartan dose may have to be reduced or stopped. Taking losartan with other drugs that raise serum potassium may lead to hyperkalemia.",
+    "source": "Losartan | Warnings and Precautions",
+    "evidence": [
+      {
+        "drug": "losartan",
+        "section": "Warnings and Precautions",
+        "quote": "Monitor serum potassium periodically and treat appropriately."
+      },
+      {
+        "drug": "losartan",
+        "section": "Drug Interactions",
+        "quote": "Coadministration of losartan with other drugs that raise serum potassium levels may result in hyperkalemia."
+      }
+    ]
   }
 ]

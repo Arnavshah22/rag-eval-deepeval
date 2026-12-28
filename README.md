@@ -100,10 +100,13 @@ GENERATOR_PROVIDER=openai         # gpt-4o-mini answers, Claude judges (needs OP
 JUDGE_PROVIDER=openai             # Claude answers, gpt-4o-mini judges (needs OPENAI_API_KEY)
 ```
 
-Two things change with a Claude judge:
+What to know about the scores:
 
 - **G-Eval scores move in steps of 0.1.** G-Eval normally averages the possible scores, weighted by
   token probabilities. Claude does not return those, so DeepEval uses the plain score.
+- **PII leakage is not judged by a model.** DeepEval's own metric reads only the answer and failed 4 of 5
+  answers that leaked nothing ("I won't repeat your phone number" counted as a leak). We know the private
+  values in each golden, so `pii_metric.py` looks for them with code: exact, free and repeatable.
 - **Old scores are not comparable.** `compare.py` stops with exit code 3 if the judge, the goldens, the
   number of goldens or the DeepEval version differ between two snapshots.
 
@@ -262,6 +265,7 @@ evals/
   eval_generator.py      │ each exposes run(pipeline) -> metrics dict
   eval_rag_pipeline.py   │ so the orchestrator can inject one shared pipeline
   eval_application.py    │
+  pii_metric.py          exact PII check in code, no judge
   eval_safety.py         │ scope + leakage(prompt, PII) + toxicity
   eval_ops.py            ┘ latency + cost + reliability
   harness.py             shared golden loading + per-metric summarisation
@@ -269,7 +273,7 @@ evals/
   run_suite.py           orchestrator → snapshot JSON
   compare.py             baseline vs candidate → PASS / REVIEW / FAIL
 
-goldens/                 6 golden sets, 15 rows each
+goldens/                 6 golden sets, 15 or 16 rows each
 data/labels/             10 drug labels with set_id, version and source URL
 scripts/fetch_labels.py  downloads the labels from openFDA
 tests/                   offline tests, no keys needed
@@ -285,7 +289,7 @@ lecture-era rubrics and judge, so do not use their scores.
 
 ## Goldens
 
-Six sets of 15. The retriever, faithfulness and correctness rows carry `evidence`: an exact quote with
+Six sets of 15 or 16. The retriever, faithfulness and correctness rows carry `evidence`: an exact quote with
 its drug and section. `tests/test_offline.py` checks that every quote is still in the label, so a new
 label version cannot silently invalidate a golden. Two correctness rows are not answerable from the
 corpus and expect the bot to say so.
@@ -310,7 +314,7 @@ Stated plainly, because an eval suite that oversells itself is worse than none:
   sampling, no user-feedback loop.
 - **Reliability is measured on an ideal single laptop**, so it reads ~100%. The numbers only become
   meaningful under real concurrency against a flaky API.
-- **Small goldens.** 15 rows per set is enough to catch large regressions, not subtle ones.
+- **Small goldens.** 15 or 16 rows per set is enough to catch large regressions, not subtle ones.
 - **Ten labels, one manufacturer each.** Other manufacturers' labels for the same drug can differ, and
   labels change. This corpus is a snapshot from December 2026.
 
