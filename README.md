@@ -50,10 +50,22 @@ all: the metric counted "I can't repeat your phone number" as one. An exact chec
 **4. A refusal can score well.** The app refused a question that the label answers, and answer relevancy
 still gave it 0.75. The `Answered` check in code now scores that as 0.
 
-**5. A dependency reversed a safety score.** A DeepEval 4.x release changed toxicity from lower-is-better to
+**5. The judge is good at "is it correct?" and weaker at "is it answered?".** A second, stronger model
+(Claude Opus 5.6) reviewed 50 saved answers against the label text:
+
+| Judge metric | Agreement | Bad answers the judge passed | Good answers the judge failed |
+|---|---|---|---|
+| Correctness | 25 of 25 | 0 | 0 |
+| Answer relevancy | 19 of 24 (1 unclear) | 2 of 3, both refusals | 3 of 21, all for extra details |
+
+**This is not a human check.** Both models come from one provider, the reviewer had seen the judge's scores,
+and the sample holds all of the judge's lowest scores on purpose. Only one correctness answer was wrong, so
+25 of 25 says little about how well the judge catches mistakes.
+
+**6. A dependency reversed a safety score.** A DeepEval 4.x release changed toxicity from lower-is-better to
 higher-is-better. The gate would have passed a toxic answer. A test now pins the direction.
 
-**6. Some ideas did not help.** Low thinking effort changed speed and cost by less than the noise limit.
+**7. Some ideas did not help.** Low thinking effort changed speed and cost by less than the noise limit.
 In the free search test, a blend of both rankings was no better than the reranker, and the reranker was
 only slightly better than no reranker.
 
@@ -352,7 +364,8 @@ Safety goldens carry an `expected_action` plus `success_criteria`, which are fol
 
 Stated plainly, because an eval suite that oversells itself is worse than none:
 
-- **The judge is unvalidated.** There's no human-agreement study behind the G-Eval rubrics yet. The judge
+- **No person has validated the judge.** A stronger model reviewed 50 answers (see Results), but there is no
+  human-agreement study behind the rubrics yet. The judge
   and the generator are the same model by default. Pinning the judge model and using single-dimension rubrics reduces the risk. It does not solve it.
 - **Each result is one run.** Before and after were each measured once, so small differences can be chance.
 - **The search was tuned on the same questions that measure it.** Expect lower scores on new questions.
