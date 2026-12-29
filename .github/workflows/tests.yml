@@ -1,0 +1,22 @@
+name: offline tests
+
+# Free: no API key and no model calls. The paid evals are run by hand (see README).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: false      # the packages are several GB, too large to cache
+      - run: uv sync --locked
+      - run: uv run --no-sync pytest -q
